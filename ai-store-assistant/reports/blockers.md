@@ -15,6 +15,8 @@ Cập nhật: 2026-12-27 (UTC).
 ## Đang mở (OPEN)
 
 - **CP09-E · BLOCKED tại bước xác thực**. Ngày 27/12/2026 Windows báo thiếu `C:\.kaggle\kaggle.json`. Script đã sửa đường dẫn và dừng trước khi gọi API. HTTP 401 của lần trước không cho biết quota hiện tại. Quyền GPU, loại GPU, VRAM, quota và giới hạn phiên đều chưa xác minh. Chưa có run hay model mới. Khi tệp đã có, dùng [hướng dẫn kiểm tra](../training/README.md) và xem [bảng trạng thái](cp09/README.md).
+- **CP09-G/H/I**. Không có log train, thời lượng, loss, checkpoint, SHA-256 hay kết quả model B/D. Chưa thể so sánh trước và sau fine-tune hoặc phê duyệt ứng viên. Chỉ tích hợp baseline và các bản ONNX CPU. Intel UHD đã chạy ONNX qua DirectML trong bài đo độc lập. Không có CUDA trên máy Windows. Phải đánh giá lại hiệu năng trên phần cứng cửa hàng và bảo đảm quyền sử dụng model trước khi phân phối.
+- **Phạm vi dữ liệu**. 576 ảnh mô phỏng với đúng một lớp người, train không có ảnh nền. Dữ liệu không chứng minh độ chính xác cho nghiệp vụ cửa hàng. Chưa dùng dữ liệu khách hàng. Tập retail test được giữ riêng khỏi training và lựa chọn tham số.
 
 - **Hiệu năng CPU chưa ổn định**. `torch.cuda.is_available() == False`. Sau lần CP06 đo 10 frame (p95 88,9 ms), ba lần CP08 đo 60 frame lần lượt đạt p95 61,328 / 36,848 / 33,584 ms. Lần CP08 đầu **FAIL** mốc 50 ms. Hai lần sau dưới ngưỡng trên dữ liệu mô phỏng. Chưa đo tải video cửa hàng hay nhiều camera. Xem [benchmark](benchmark-results.md#cp08-e-windows-verification).
 - **Không có dữ liệu thật** — Chưa được cấp camera/RTSP stream, file POS thật hay Telegram bot token/chat ID. Adapter đã sẵn sàng; kiểm thử dùng dữ liệu mô phỏng/mock. Demo đánh dấu rõ `simulation: true`.
@@ -24,5 +26,6 @@ Cập nhật: 2026-12-27 (UTC).
 
 ## Không còn là blocker
 
+- CP09 đã xác minh 16 tệp NVIDIA tại revision khóa, tái lập từng ảnh và nhãn, sửa phiên bản phụ thuộc không tồn tại trên PyPI và chạy [180/180 test Windows](test-results.md). Các vấn đề xác thực bên trên vẫn mở.
 - Regression CP08-F đạt [136/136](test-results.md), gồm toàn bộ 82 test nền.
 - GitHub xác nhận commit CP08-E `cd3065f` và mã CP08-F `8b433f9` sau từng lần push.

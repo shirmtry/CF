@@ -17,6 +17,8 @@ Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.j
 | Windows GPU | PASS cho ONNX 384×640 qua Intel UHD Graphics và DirectML. PyTorch 2.16.0+cpu, CUDA false. Chưa tích hợp DirectML vào detector production |
 | Windows CPU | Đã đo baseline và hai bản xuất ONNX. Cả ba chạy qua pipeline, xem bên dưới |
 | Regression trước CP09-E | 163/163 PASS trong 208,75 giây. 136 test trước CP09, 27 test CP09. Đã đối chiếu log và JUnit `.cache/cp09/check-5f0bf7ee2e59462ab84f2d7fed0ff8e7/regression.*`. Không có lỗi hay bỏ qua |
+| Regression CP09-H/I | [180/180 PASS](../test-results.md) trong 208,85 giây, 0 lỗi, 0 bỏ qua. 136 test nền và 44 test CP09. Giữ nguyên trọng số và logic ứng dụng |
+| Git | Khôi phục hai README tại `0ad9a3b`, xác thực `73b7157`, audit `488df3e`, đánh giá baseline `1c0d436`. Mỗi lần push đã đối chiếu SHA trên GitHub. [Lịch sử](../progress.md) |
 
 Không lưu thông tin xác thực mới. Mã tạo job, kiểm tra GPU, xác minh tệp và xử lý lỗi đã được kiểm thử ngoại tuyến. Chưa xác minh việc thực thi từ đầu đến cuối trên hạ tầng Kaggle. Tiếp tục từ bước `check` sau khi có tệp JSON hợp lệ tại đúng đường dẫn được phép. Không gửi khóa trong chat.
 

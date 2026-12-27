@@ -1,10 +1,18 @@
 # RESUME STATE — AI Store Assistant
 
-Cập nhật ngày 27/12/2026 sau khi xác minh mã CP08-F trên GitHub. **136 PASS, 0 FAIL, 0 bỏ qua**. Xem [tiến độ](progress.md), [test](test-results.md), [benchmark](benchmark-results.md), [quyền riêng tư](security-privacy-review.md) và [giới hạn triển khai](blockers.md).
+Cập nhật ngày 27/12/2026. **CP09 BLOCKED** ở bước xác thực Kaggle. **180 PASS, 0 FAIL, 0 bỏ qua** cho Windows. Xem [báo cáo CP09](cp09/README.md), [tiến độ](progress.md), [test](test-results.md), [benchmark](benchmark-results.md), [quyền riêng tư](security-privacy-review.md) và [giới hạn triển khai](blockers.md).
+
+## Tiếp tục CP09 từ đây
+
+1. Kiểm tra Git theo lệnh bên dưới. Khi khôi phục, đầu `main` là `c8794b73e86b9d77522bacb04452849590dc9f1a`. Đã xác minh CP08 `d45820498cb7743a846e87d4f372ef71e55aef37` và CP09-A đến D trong lịch sử GitHub. Hai README có sẵn đã được push tại `0ad9a3b`, tiếp theo là E `73b7157`, F `488df3e` và H/I phần baseline `1c0d436937b34192965e2bf1a6e302a7adcadc32`. Báo cáo J là commit kế tiếp. Không tạo lại repository hay xóa đầu ra cũ.
+2. Tại 15:39 UTC ngày 27/12/2026, lệnh `check` vẫn trả `FileNotFoundError` trước API. Chỉ đọc `C:\.kaggle\kaggle.json` để xác thực, không dò tệp hoặc tìm thông tin đăng nhập khác. Khi tệp đã được cung cấp, chạy `& .\scripts\cp09-kaggle.ps1 -Action check` từ thư mục dự án. Không gửi thông tin đăng nhập qua chat. Chưa có quota hoặc GPU đã xác minh. Không suy ra hết hạn mức từ HTTP 401 cũ.
+3. Chưa gửi job, không có run ID để `collect`. Theo [hướng dẫn training](../training/README.md), chỉ `submit` một lần khi xác thực hợp lệ và còn đủ thời gian. Yêu cầu GPU T4 trong tối đa 7.200 giây. Worker phải kiểm tra phép tính CUDA trước khi train. Giữ `.cache/cp09/submissions/` và `.cache/cp09/downloads/` nếu kết nối gián đoạn. Nếu job đã được cấp phiên bản, tiếp tục bằng `collect` thay vì gửi thêm job.
+4. Dùng `eval02` hoặc `recheck-f9ace4ed87` trong `.cache/cp09/`, hai bản có cùng SHA-256 danh mục. Tập NVIDIA 2024 CC BY 4.0, 384/144/48 ảnh train/val/test, lớp duy nhất person. [Cấu hình](../configs/cp09.json) seed 9027, YOLOv8n, 640 px, batch 8, AdamW, 20 epoch tối đa. Không dùng retail test để chọn model. Không tái sử dụng tên thư mục đầu ra. Bản sao báo cáo trước khi cập nhật nằm trong `.cache/cp09/resume-67ee480962/`.
+5. Chưa có `best.pt` hoặc `last.pt`. Chỉ sau khi xác minh đầu ra GPU mới so sánh A/B/C/D cùng điều kiện, kiểm tra Windows và đánh giá lại regression. Các bản baseline mới ở `models/cp09/win-f9a1-square/` và `models/cp09/win-f9a1-wide/`. DirectML được đo riêng trên Intel UHD, không được kích hoạt trong ứng dụng. Model mặc định vẫn là `models/yolov8n.pt` với SHA-256 `f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36`. Rollback bằng cách bỏ tùy chọn model thử nghiệm. Chưa phê duyệt thay model.
 
 ## Mục tiêu dự án
 
-AI Store Assistant: ingest camera/video → YOLO person detection → ByteTrack → shared pipeline → customer analytics, POS audit, SQLite, evidence manager, FastAPI, dashboard, Telegram/webhook, zone editor, integration tests, benchmark, tài liệu. Chỉ Windows-native, dữ liệu trên `D:\CF`, không C:, không Linux/WSL/Docker.
+AI Store Assistant xử lý camera/video qua YOLO person detection, ByteTrack, shared pipeline, customer analytics, POS audit, SQLite, evidence manager, FastAPI, dashboard, Telegram/webhook và zone editor. Chỉ Windows-native, dữ liệu trên `D:\CF`. Ngoại lệ duy nhất trên C là tệp xác thực đã nêu. Không Linux/WSL/Docker.
 
 ## Workspace & Git
 
@@ -36,18 +44,23 @@ AI Store Assistant: ingest camera/video → YOLO person detection → ByteTrack 
 
 ```powershell
 Set-Location -LiteralPath D:\CF\ai-store-assistant
-git status --short --branch
-git log -4 --oneline
-git rev-parse HEAD origin/main
-git ls-remote origin HEAD refs/heads/main
-git merge-base --is-ancestor 8b433f9cbbb4b2accedb25419fac3dec3a3e1287 HEAD
+. .\scripts\cp09-env.ps1
+$git = "$cp09\mingit\cmd\git.exe"
+$env:GIT_CONFIG_NOSYSTEM = '1'
+$env:GIT_CONFIG_GLOBAL = "$cp09\no-global.gitconfig"
+$env:GIT_TERMINAL_PROMPT = '0'
+& $git status --short --branch
+& $git log -10 --oneline
+& $git rev-parse HEAD origin/main
+& $git -c http.sslBackend=schannel ls-remote origin HEAD refs/heads/main
+& $git merge-base --is-ancestor 1c0d436937b34192965e2bf1a6e302a7adcadc32 HEAD
 ```
 
 Đối chiếu SHA local và GitHub trước khi làm tiếp. Không khởi tạo lại. Khi cần chạy test, dùng [hướng dẫn trên Windows](test-results.md) với thư mục tạm mới.
 
 ## Chưa làm / hướng phát triển (không chặn MVP)
 
-- Xác minh thông lượng trên video cửa hàng và phần cứng đích. Môi trường hiện tại chỉ chạy CPU.
+- Xác minh thông lượng trên video cửa hàng và phần cứng đích. PyTorch hiện chỉ chạy CPU, đã đo riêng ONNX qua DirectML trên Windows.
 - API hỗ trợ đăng ký, xem trạng thái và probe một frame khi có quyền. Xử lý liên tục dùng CLI `run-camera --allow-live`. Chưa xác minh nguồn thật.
 - Cross-camera tracking, OCR hóa đơn, nhận diện sản phẩm.
 - Credentials thật cho POS/camera/Telegram do chủ dự án cấp.
@@ -86,7 +99,7 @@ cd D:\CF\ai-store-assistant
 ## Cấu trúc chính
 
 - `store_assistant/`: config, domain, resilience, storage, zones, ingestion, detection, tracking, analytics, pos, evidence, alerts, pipeline, api, dashboard, benchmarks, demo, cli.
-- `tests/` có 20 tệp test, 136 bài kiểm thử.
+- `tests/` có 24 tệp test, 180 bài kiểm thử. `training/` chứa quy trình CP09 độc lập với ứng dụng.
 - `docs/` có ARCHITECTURE.md, API.md, WINDOWS_SETUP.md, POS_FORMAT.md, INTEGRATION.md và OPERATIONS.md.
 - `config/`: zones.example.json, pos_sample.csv.
 - `reports/` có tiến độ, giới hạn, kết quả test, benchmark và JSON, kiểm tra bảo mật, môi trường và thông tin khôi phục.
@@ -94,7 +107,7 @@ cd D:\CF\ai-store-assistant
 ## Quy tắc bảo vệ dữ liệu (bắt buộc)
 
 - Chỉ ghi/đọc dữ liệu dự án trong `D:\CF`; đặt `TEMP`/`TMP` về `D:\CF\ai-store-assistant\.cache\tmp` qua `env.ps1`.
-- Không đọc/ghi file dự án trên C:, không dùng Python/FFmpeg trên C:.
+- Không đọc/ghi file dự án trên C:, không dùng Python/FFmpeg trên C:. Chỉ cho phép đọc đúng tệp xác thực Kaggle nêu trên. Không sao chép hoặc ghi khóa vào bất kỳ tệp nào.
 - Không Linux/WSL/WSL2/Ubuntu/Docker/Linux containers/VM Linux.
 - Không `git clean`, không `git reset --hard`, không checkout đè thay đổi chưa commit, không force push, không xóa file chủ dự án.
 - Không commit secrets/API keys/tokens; dùng biến môi trường hoặc `.env` (ignored; mẫu ở `.env.example`).

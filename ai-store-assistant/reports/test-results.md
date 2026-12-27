@@ -1,5 +1,41 @@
 # Test Results — AI Store Assistant
 
+## CP09 · Windows 27/12/2026
+
+**180 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 208,85 giây theo pytest. JUnit ghi 208,721 giây, 180 tên bài duy nhất trong 24 tệp. Trên Windows, Python 3.11.9, pytest 9.2.0. Mã đã kiểm tra tại `1c0d436937b34192965e2bf1a6e302a7adcadc32`. Tổng gồm 136 test nền và 44 test CP09.
+
+| Lượt | PASS | Thời gian pytest | Thư mục trong `.cache/cp09/` |
+|---|---:|---:|---|
+| Bản trước CP09-E, xác minh từ JUnit và log cũ | 163 | 208,75 s | `check-5f0bf7ee2e59462ab84f2d7fed0ff8e7` |
+| CP09-E, nhóm CP09 | 37 | 1,64 s | `check-3cfe8383b2` |
+| CP09-F, nhóm CP09 | 40 | 2,53 s | `check-003b3664a6` |
+| CP09-H/I, toàn bộ regression | 180 | 208,85 s | `check-277d1d3b91` |
+
+- Đã chạy Windows E2E trên loopback, restart, hai bài YOLO thật, ByteTrack, shared pipeline, analytics, POS audit, evidence và các test đối chiếu số liệu. Không cộng dồn các lượt con. SHA-256 của `regression.xml` là `6acdab47f753fba2fce6474ae5e6216682f59d4713374acab7edd86d2909e425`. SHA-256 của `regression.txt` là `203c222151ff3f89c6bf8d07747aeefc2e8a3867bf04ca1e40ac36e969a3ad2d`.
+- Các test Kaggle dùng mock trong bộ nhớ, kiểm tra JSON, dọn biến, che lỗi, backoff, quota, thiết bị CUDA, cấu hình, yêu cầu riêng tư và đầu ra khi bị gián đoạn. Lệnh kiểm tra tài khoản thật dừng vì thiếu tệp đã cấp phép. Chưa có kết quả trên runtime Kaggle hoặc model fine-tuned.
+- Bên ngoài pytest đã [kiểm toán nguồn và dữ liệu](cp09/recheck-f9ace4ed87.json), chạy [đánh giá và tích hợp](cp09/README.md) với model baseline, ONNX Runtime CPU và xác minh [suy luận DirectML](cp09/windows-providers.json) bằng trace. Không dùng kết quả test mô phỏng để kết luận về độ chính xác nghiệp vụ thật.
+
+Để chạy lại, dùng một thư mục hoàn toàn mới. Lệnh dưới đây tách dữ liệu, log, cấu hình và thư mục tạm khỏi các lượt cũ.
+
+```powershell
+Set-Location -LiteralPath D:\CF\ai-store-assistant
+. .\scripts\cp09-env.ps1
+$run = Join-Path $PWD ('.cache\cp09\check-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $run | Out-Null
+$env:STORE_ASSISTANT_ENV = 'development'
+$env:STORE_ASSISTANT_DATA_DIR = Join-Path $run 'data'
+$env:STORE_ASSISTANT_LOG_DIR = Join-Path $run 'logs'
+$env:STORE_ASSISTANT_CONFIG_DIR = Join-Path $run 'config'
+$env:STORE_ASSISTANT_YOLO_DEVICE = 'cpu'
+$env:PYTHONPATH = "$cp09\onnx"
+$env:TEMP = (New-Item -ItemType Directory -Path "$run\tmp").FullName
+$env:TMP = $env:TEMP
+$env:TMPDIR = $env:TEMP
+$env:YOLO_CONFIG_DIR = (New-Item -ItemType Directory -Path "$run\ultralytics").FullName
+& $python -m pytest -o addopts= -o "cache_dir=$run\pytest-cache" --basetemp "$run\temp" --junitxml "$run\regression.xml" -v --tb=short | Tee-Object -FilePath "$run\regression.txt"
+if ($LASTEXITCODE) { throw 'Regression failed' }
+```
+
 ## CP08-F · Windows 27/12/2026
 
 **136 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 249,42 giây trên Windows `win32`, Python 3.11.9 và pytest 9.2.0. Đối chiếu từng báo cáo JUnit với số tên test PASS duy nhất trong log. Cả 20 tệp `test_*.py` đều đã chạy. Không sửa bài E2E có sẵn hoặc 82 test nền.

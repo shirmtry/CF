@@ -22,6 +22,24 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP08-E | Bộ benchmark CPU, RAM, queue, evidence và độ ổn định | `004cfb2` | PUSHED | `git ls-remote origin refs/heads/main` |
 | CP08-E | Xác minh trên Windows và lưu ba báo cáo JSON | `cd3065f` | PUSHED | SHA trùng `refs/heads/main` |
 | CP08-F | Bảo mật, quyền riêng tư, Windows E2E, regression và tài liệu API | `8b433f9` | PUSHED | SHA trùng `refs/heads/main` và GitHub API |
+| CP08 | Tổng kết CP08 | `d458204` | PUSHED | Tổ tiên của CP09-D |
+| CP09-A | Nguồn công khai và chuẩn bị xác thực | `156e918` | PUSHED | Tổ tiên của CP09-D |
+| CP09-B | Kiểm toán dữ liệu và đối chứng CPU | `acfb022` | PUSHED | Tổ tiên của CP09-D |
+| CP09-C | Job riêng tư và kiểm tra đầu ra | `a076623` | PUSHED | Tổ tiên của CP09-D |
+| CP09-D | ONNX 384×640 và đo lặp | `c8794b7` | PUSHED | Khớp HEAD và `refs/heads/main` lúc tiếp tục |
+| CP09-D tài liệu | Đưa hai README có sẵn vào Git, đối chiếu cấu hình đã có | `0ad9a3b` | PUSHED | VERIFIED |
+| CP09-E | Sửa đường dẫn, tách xác thực và quota. Thiếu tệp | `73b7157` | PUSHED | VERIFIED |
+| CP09-F | Tái lập tập ảnh, đối chiếu nguồn, chặn training nếu thiếu phép tính CUDA | `488df3e` | PUSHED | VERIFIED |
+| CP09-G | Training Kaggle bị chặn trước khi có run ID | — | — | Chưa có checkpoint huấn luyện |
+| CP09-H/I một phần | Đo lại baseline CPU và DirectML, ma trận nhầm lẫn, pipeline, queue, evidence | `1c0d436` | PUSHED | VERIFIED |
+
+## CP09-J · Trạng thái BLOCKED ngày 27/12/2026
+
+Đã xác minh SHA từng lần push với `git ls-remote origin refs/heads/main` và kiểm tra tổ tiên CP08 đến `1c0d436937b34192965e2bf1a6e302a7adcadc32`. Bản tổng kết J nằm sau mốc mã đã test. Khi tiếp tục cần đọc [trạng thái](RESUME_STATE.md) và kiểm tra đầu nhánh mới nhất.
+
+- [180/180 regression PASS](test-results.md). Dựng lại 576 ảnh, 4.310 hộp person. Dữ liệu mô phỏng giới hạn ở phát hiện người. Model sản xuất và logic ứng dụng giữ nguyên.
+- [Đã đo lại trên Windows](benchmark-results.md). Có bằng chứng Intel UHD thực thi graph ONNX qua DirectML. Chưa phê duyệt sử dụng trong production.
+- [Xác thực](cp09/README.md) dừng trước API vì thiếu tệp ở đường dẫn được phép. Chưa có xác nhận GPU, hạn mức hay smoke test trên Kaggle. Bước tiếp theo là `check` khi có tệp, sau đó kiểm tra quota và gửi một job riêng tư nếu đủ điều kiện.
 
 ## CP08-F xác minh và tổng kết
 
