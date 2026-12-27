@@ -21,6 +21,14 @@ htmlcov/
 /reports/*
 !/reports/*.md
 !/reports/cp08-benchmark-20261227.json
+!/reports/cp09/
+/reports/cp09/*
+!/reports/cp09/*.md
+!/reports/cp09/dataset-audit.json
+!/reports/cp09/windows-baseline.json
+**/kaggle.json
+**/kernel-metadata.json
+**/*.part
 /config/*.local.yaml
 *.onnx
 *.pt

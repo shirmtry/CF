@@ -1,0 +1,66 @@
+{
+  "source": "https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces",
+  "revision": "d38193be60906679124732a4be9a6516821e2bed",
+  "attribution": "NVIDIA, Physical AI Smart Spaces, MTMC_Tracking_2024",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "synthetic": true,
+  "files": {
+    "MTMC_Tracking_2024/train/scene_001/camera_0001/video.mp4": {
+      "bytes": 242414883,
+      "sha256": "018e52523ba4be553879e00c7591e8798388f7bb9bdfe69073bb7363d0ad75d4"
+    },
+    "MTMC_Tracking_2024/train/scene_001/ground_truth.txt": {
+      "bytes": 99127556,
+      "sha256": "64b8a675408fb7d3bb7e8751d224e0e51fad71a0ac3a57fe58da1efedf0fceac"
+    },
+    "MTMC_Tracking_2024/train/scene_011/camera_0097/video.mp4": {
+      "bytes": 269975872,
+      "sha256": "418404940baa327a25487aecc9ba6e56f7f99a943646428c64a8f0cde9a12793"
+    },
+    "MTMC_Tracking_2024/train/scene_011/ground_truth.txt": {
+      "bytes": 91329954,
+      "sha256": "1eec10a1dec2b697636d171f00022065a556d5ef6acd1eae103a031bc30cb3a9"
+    },
+    "MTMC_Tracking_2024/train/scene_023/camera_0210/video.mp4": {
+      "bytes": 215954936,
+      "sha256": "0446d82188e69066e652c46c11931ad0c5dd914788b7959ed97cb9dd55b1a677"
+    },
+    "MTMC_Tracking_2024/train/scene_023/ground_truth.txt": {
+      "bytes": 101854917,
+      "sha256": "2b6cbe96a9d681b074fd2eff1c0dbd95bfb5e2d87334a62533d68578bf4e9332"
+    },
+    "MTMC_Tracking_2024/train/scene_036/camera_0316/video.mp4": {
+      "bytes": 274517483,
+      "sha256": "d77f19f0994d143bc71f7b91e0f32f06f0a77f83461a15320cf7a6256f2c9226"
+    },
+    "MTMC_Tracking_2024/train/scene_036/ground_truth.txt": {
+      "bytes": 113725734,
+      "sha256": "8db63c76441ab2b949e14bc592f6e4ca5f677c51d3f240cf656ba0350af3a7e4"
+    },
+    "MTMC_Tracking_2024/val/scene_041/camera_0363/video.mp4": {
+      "bytes": 142815015,
+      "sha256": "9958fd1027eb22e82e6b019cd59cec1f1ffcb8f60f295f6d0b4cedbf07af3e54"
+    },
+    "MTMC_Tracking_2024/val/scene_041/ground_truth.txt": {
+      "bytes": 69702246,
+      "sha256": "4cefe073422690d6aa13cd5f41885fc46006b5d3e0b80d46d6aada5db466b5bb"
+    },
+    "MTMC_Tracking_2024/val/scene_052/camera_0457/video.mp4": {
+      "bytes": 135752147,
+      "sha256": "a3ad538f3c4b05d981df115412cd3a4dead487b26e7b319287dec2941345e244"
+    },
+    "MTMC_Tracking_2024/val/scene_052/ground_truth.txt": {
+      "bytes": 51751308,
+      "sha256": "1bf843982dff6186ea5f8f0fc9ceaf2fad1f7eb1a22cbc9614845e04d38717da"
+    },
+    "MTMC_Tracking_2024/test/scene_072/camera_0655/video.mp4": {
+      "bytes": 154684857,
+      "sha256": "067f5449ad07c8cd8f625668eee85ea0adf433602e2cfc13df386d203018996d"
+    },
+    "MTMC_Tracking_2024/test/scene_072/ground_truth.txt": {
+      "bytes": 77287881,
+      "sha256": "42009bfb85bba694ea6276a633efa5fde0d8a6ff4fcee52a1c2ba6347ad283d3"
+    }
+  }
+}
