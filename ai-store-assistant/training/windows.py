@@ -62,12 +62,12 @@ def integration(weights, out, cfg):
     db.init_schema()
     # Fixture zone exercises audit and evidence linking without any store or POS data.
     db.upsert_zone(Zone('zone', 'sim', 'cam', 'Fixture', 'checkout', [(0, 0), (1, 0), (1, 1), (0, 1)]))
-    name = 'MTMC_Tracking_2024/test/scene_072/camera_0656/video.mp4'
+    name = 'MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4'
     clip = CACHE / 'nvidia' / name
     check(clip, load_json(ROOT / 'configs/cp09-sources.json')['files'][name])
     source = OpenCVFrameSource(str(clip), reconnect_attempts=0, max_frames=12)
     runner = SharedPipeline(settings, db, UltralyticsYoloDetector(settings=settings))
-    r = runner.run_source(source, 'sim', 'cam', auto_pos_audit=True, source_label='synthetic-NVIDIA-072')
+    r = runner.run_source(source, 'sim', 'cam', auto_pos_audit=True, source_label='synthetic-NVIDIA-041')
     events = r.metrics['events_by_type']
     evidence = db.list_evidence(run_id=r.run_id)
     if (r.status != 'completed' or r.errors or r.frames_processed != 12 or r.metrics['tracker'] != 'bytetrack'
@@ -78,7 +78,7 @@ def integration(weights, out, cfg):
         raw, info = runner.evidence.read_image(record.evidence_id)
         if info.metadata['data_mode'] != 'SIMULATION' or hashlib.sha256(raw).hexdigest() != record.sha256:
             raise ValueError('Evidence metadata or integrity failure')
-    return dict(frames=r.frames_processed, detections=r.detections, tracks=r.tracks, tracker='bytetrack',
+    return dict(source=name, frames=r.frames_processed, detections=r.detections, tracks=r.tracks, tracker='bytetrack',
                 events=events, verified_snapshots=len(evidence), simulated_pos_findings=r.findings_count)
 
 
@@ -119,6 +119,7 @@ def main():
     parser.add_argument('run', type=tag)
     parser.add_argument('--candidate', type=tag, help='Verified private Kaggle run ID')
     parser.add_argument('--wide', action='store_true', help='Export 384x640 for 16:9 video')
+    parser.add_argument('--retail', action='store_true', help='Evaluate the frozen model on the held-out test split')
     parser.add_argument('--worker', choices=['pt', 'onnx'], help=argparse.SUPPRESS)
     args = parser.parse_args()
     data = CACHE / args.dataset / 'dataset'
@@ -143,7 +144,8 @@ def main():
         weights = pt.with_suffix('.' + args.worker)
         if digest(weights) != load_json(out / 'hashes.json')[args.worker]:
             raise ValueError('Export changed')
-        result = benchmark(weights, data, work, cfg, 'cpu', baseline=not args.candidate, wide=args.wide)
+        result = benchmark(weights, data, work, cfg, 'cpu', baseline=not args.candidate, wide=args.wide,
+                           retail=args.retail)
         result['integration'] = integration(weights, CACHE / 'integration' / args.run / args.worker, cfg)
         save_json(work / 'results.json', result)
         return

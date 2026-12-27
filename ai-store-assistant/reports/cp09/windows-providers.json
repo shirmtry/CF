@@ -1,0 +1,423 @@
+{
+  "cpu": "Intel Core i7-11850H",
+  "device_id": 0,
+  "directml_wheel_sha256": "96642a787e5a6f33bf043521c0f06eb1eb663f6b830e5862a2026d03f9c90543",
+  "gpu": "Intel UHD Graphics",
+  "gpu_memory": {
+    "samples": [
+      {
+        "dedicated_bytes": 0,
+        "frame": 8,
+        "shared_bytes": 84684800
+      },
+      {
+        "dedicated_bytes": 0,
+        "frame": 56,
+        "shared_bytes": 84684800
+      },
+      {
+        "dedicated_bytes": 0,
+        "frame": 104,
+        "shared_bytes": 84684800
+      },
+      {
+        "dedicated_bytes": 0,
+        "frame": 144,
+        "shared_bytes": 84684800
+      }
+    ],
+    "separate_dml_pass": true,
+    "source": "Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory"
+  },
+  "medians": {
+    "cpu-4": {
+      "fps": 30.403,
+      "p50_ms": 32.907,
+      "p95_ms": 37.148,
+      "sampled_peak_rss_mib": 374.84
+    },
+    "cpu-8": {
+      "fps": 31.305,
+      "p50_ms": 31.283,
+      "p95_ms": 39.053,
+      "sampled_peak_rss_mib": 376.23
+    },
+    "dml-8": {
+      "fps": 33.752,
+      "p50_ms": 29.059,
+      "p95_ms": 35.467,
+      "sampled_peak_rss_mib": 474.64
+    }
+  },
+  "runs": [
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 30.705,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 8,
+      "p50_ms": 31.801,
+      "p95_ms": 40.389,
+      "profile_sha256": "ccae222ae91cee8d81f300ef8bb1303047cd85e7fefa8575ecb222723788fa22",
+      "provider": "CPUExecutionProvider",
+      "run": "cpu-8-v1",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 376.68,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.8738957996908084,
+        "mAP50-95": 0.6540162749998142,
+        "precision": 0.901103462055109,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "CPUExecutionProvider": 1505
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 30.73,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 8,
+      "p50_ms": 31.645,
+      "p95_ms": 37.133,
+      "profile_sha256": "1dee582bfd49f7f34e5f5a58c9e6def72149d0ff2f60323a7a868aed9699d8ce",
+      "provider": "DmlExecutionProvider",
+      "run": "dml-8-v1",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 474.92,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.873882291297251,
+        "mAP50-95": 0.6540830919819289,
+        "precision": 0.901105903168359,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "DmlExecutionProvider": 5
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 27.354,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 4,
+      "p50_ms": 35.766,
+      "p95_ms": 42.63,
+      "profile_sha256": "fa55c903a4e2d773daa83a9e13f96d0b3c08c1a53e7ac7e1163e36fb5364a3d9",
+      "provider": "CPUExecutionProvider",
+      "run": "cpu-4-v1",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 374.84,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.8738957996908084,
+        "mAP50-95": 0.6540162749998142,
+        "precision": 0.901103462055109,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "CPUExecutionProvider": 1505
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 31.322,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 4,
+      "p50_ms": 32.117,
+      "p95_ms": 35.074,
+      "profile_sha256": "ec65d6735deb2100dd3dedf2f12ce76c668e02c51803cbd515b6cb8267863d82",
+      "provider": "CPUExecutionProvider",
+      "run": "cpu-4-v2",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 374.77,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.8738957996908084,
+        "mAP50-95": 0.6540162749998142,
+        "precision": 0.901103462055109,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "CPUExecutionProvider": 1505
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 33.823,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 8,
+      "p50_ms": 29.059,
+      "p95_ms": 33.514,
+      "profile_sha256": "db1503df03a8f9927907818e199743723a144f6b6ccf53e0561c296ac3272d91",
+      "provider": "DmlExecutionProvider",
+      "run": "dml-8-v2",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 473.88,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.873882291297251,
+        "mAP50-95": 0.6540830919819289,
+        "precision": 0.901105903168359,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "DmlExecutionProvider": 5
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 31.305,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 8,
+      "p50_ms": 31.283,
+      "p95_ms": 39.053,
+      "profile_sha256": "4175daf9a8f6453cfb8111937d8c686df0400359b0f8be22e0c2a682111a208c",
+      "provider": "CPUExecutionProvider",
+      "run": "cpu-8-v2",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 375.93,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.8738957996908084,
+        "mAP50-95": 0.6540162749998142,
+        "precision": 0.901103462055109,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "CPUExecutionProvider": 1505
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 33.752,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 8,
+      "p50_ms": 28.898,
+      "p95_ms": 35.467,
+      "profile_sha256": "0a4fd70bc85e551ea6b5bac92c55fb0412181c5bca908ae829665862bdafbba8",
+      "provider": "DmlExecutionProvider",
+      "run": "dml-8-v3",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 474.64,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.873882291297251,
+        "mAP50-95": 0.6540830919819289,
+        "precision": 0.901105903168359,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "DmlExecutionProvider": 5
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 35.182,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 8,
+      "p50_ms": 27.86,
+      "p95_ms": 34.681,
+      "profile_sha256": "34fa167ef6430be0c7eaa85ad2caa1ecafce6c6acd12af733377103ae851edde",
+      "provider": "CPUExecutionProvider",
+      "run": "cpu-8-v3",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 376.23,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.8738957996908084,
+        "mAP50-95": 0.6540162749998142,
+        "precision": 0.901103462055109,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "CPUExecutionProvider": 1505
+      }
+    },
+    {
+      "confusion": {
+        "fn": 215,
+        "fp": 10,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9814471243042672,
+        "recall": 0.7110215053763441,
+        "tp": 529
+      },
+      "export": "win-f9a1-wide",
+      "fps": 30.403,
+      "frames": 144,
+      "input": [
+        1,
+        3,
+        384,
+        640
+      ],
+      "intra_op_threads": 4,
+      "p50_ms": 32.907,
+      "p95_ms": 37.148,
+      "profile_sha256": "3f30aef0a7910cbac2aaeda6b628c958e6a2fec22ebb957c85de5dfecca5c965",
+      "provider": "CPUExecutionProvider",
+      "run": "cpu-4-v3",
+      "runtime": "1.24.4",
+      "sampled_peak_rss_mib": 375.51,
+      "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+      "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+      "synthetic": true,
+      "validation": {
+        "mAP50": 0.8738957996908084,
+        "mAP50-95": 0.6540162749998142,
+        "precision": 0.901103462055109,
+        "recall": 0.8051075268817204
+      },
+      "warmup": 5,
+      "warmup_node_counts": {
+        "CPUExecutionProvider": 1505
+      }
+    }
+  ]
+}

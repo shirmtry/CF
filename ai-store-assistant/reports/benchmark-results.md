@@ -1,5 +1,32 @@
 # Benchmark results (2026-12-27)
 
+## CP09 · Windows validation on NVIDIA simulated scenes
+
+Only the original YOLOv8n weights and their exports were measured. No Kaggle GPU job ran. See the [CP09 report](cp09/README.md) for accuracy, confusion counts, model sizes and hashes. Across [previous runs](cp09/windows-repeat.json) combined with the original [square](cp09/windows-baseline.json) and [wide](cp09/windows-wide.json) reports, verified median p50/p95/FPS values were 34.333/44.259/28.560 for auto-padded PyTorch, 50.913/60.807/19.478 for square ONNX and 30.527/38.574/32.276 for wide ONNX.
+
+The new [square](cp09/win-f9a1-square/windows.json) and [wide](cp09/win-f9a1-wide/windows.json) runs used Ultralytics 8.4.262 and ONNX Runtime CPU 1.32.0. Each process measured 144 validation images after five warmups, batch one, FP32, person class, confidence 0.35 and NMS IoU 0.45. Single-run numbers exclude image reads, tracking and evidence. Each backend also passed a separate 12-frame integration check on camera 0364. The retail test set was excluded.
+
+| CPU inference | p50 ms | p95 ms | FPS | RSS MiB | TP / FP / FN at IoU 0.50 |
+|---|---:|---:|---:|---:|---:|
+| PyTorch 640×640 | 42.766 | 57.300 | 22.567 | 300.50 | 534 / 11 / 210 |
+| ONNX 640×640 | 53.014 | 63.057 | 18.721 | 326.75 | 534 / 11 / 210 |
+| PyTorch auto-padding | 33.530 | 43.681 | 28.870 | 293.77 | 529 / 10 / 215 |
+| ONNX 384×640 | 29.843 | 35.957 | 33.624 | 306.66 | 529 / 10 / 215 |
+
+### Controlled CPU and Intel UHD comparison
+
+[Nine runs](cp09/windows-providers.json) used the same wide ONNX file and ORT 1.24.4 with a shared preprocessing and NMS implementation. Reported figures are medians of three passes. The graph ran on a single provider per process, verified by warmup traces. Timers cover letterboxing through returned boxes. Accuracy evaluation, image reads and profiling are outside the timers. The CPU validation values reproduced Ultralytics `val` for this export.
+
+| Execution provider | p50 ms | p95 ms | FPS | RSS MiB | mAP50–95 |
+|---|---:|---:|---:|---:|---:|
+| CPU 8 threads | 31.283 | 39.053 | 31.305 | 376.23 | 0.654016 |
+| CPU 4 threads | 32.907 | 37.148 | 30.403 | 374.84 | 0.654016 |
+| DirectML / Intel UHD | 29.059 | 35.467 | 33.752 | 474.64 | 0.654083 |
+
+DirectML reduced median p95 by 9.18% relative to the eight-thread control in this series. The ranges overlap. All nine runs produced 529 true positives, 10 false positives and 215 misses on 744 labeled people. A separate Windows per-process GPU memory pass sampled 80.76 MiB shared and 0 MiB dedicated four times. No CUDA, end-to-end GPU deployment or model quality improvement is claimed.
+
+[Queue and evidence](cp09/windows-io.json) were separate simulations. A queue with capacity 8, producer interval 2 ms and consumer delay 3 ms consumed 219/300 frames and dropped 81. Queue p95 was 19.780 ms. The reader shut down with zero pending frames. For 30 synthetic 640×360 snapshots, JPEG plus SQLite write p50/p95 was 152.462/286.997 ms. Read p95 was 3.352 ms. This stress test does not predict camera drop rates.
+
 ## CP08-E Windows verification
 
 Two new full runs used the benchmark in `004cfb2b679eea6832519d2141f0c3e71760a2ae`. The [three JSON reports](cp08-benchmark-20261227.json) are in time order, including the original CP08 run. All three used Python 3.11.9, 16 logical CPUs, torch 2.16.0+cpu, 640×360 input and no CUDA. The tables farther down describe the earlier runs.

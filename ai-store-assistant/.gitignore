@@ -29,6 +29,13 @@ htmlcov/
 !/reports/cp09/windows-wide.json
 !/reports/cp09/windows-repeat.json
 !/reports/cp09/recheck-f9ace4ed87.json
+!/reports/cp09/win-f9a1-square/
+!/reports/cp09/win-f9a1-wide/
+/reports/cp09/win-f9a1-*/*
+!/reports/cp09/win-f9a1-square/windows.json
+!/reports/cp09/win-f9a1-wide/windows.json
+!/reports/cp09/windows-providers.json
+!/reports/cp09/windows-io.json
 **/kaggle.json
 **/kernel-metadata.json
 **/*.part

@@ -2,7 +2,7 @@
 
 Ngày 27/12/2026 · **BLOCKED** · Giữ nguyên YOLOv8n production.
 
-Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.json`. Chưa gọi API bằng tệp này. HTTP 401 thuộc lần kiểm tra **trước** CP09-E. Chưa gửi job, chưa tải dữ liệu lên Kaggle và chưa huấn luyện model mới. Số liệu dưới đây là kết quả YOLOv8n gốc trên Windows CPU với dữ liệu mô phỏng công khai. [Hướng dẫn chạy lại và tiếp tục](../../training/README.md) · [Cấu hình](../../configs/cp09.json) · [Nguồn và SHA-256](../../configs/cp09-sources.json).
+Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.json`. Chưa gọi API bằng tệp này. HTTP 401 thuộc lần kiểm tra **trước** CP09-E. Chưa gửi job, chưa tải dữ liệu lên Kaggle và chưa huấn luyện model mới. Các phép đo dùng YOLOv8n gốc và các bản xuất ONNX trên Windows CPU và Intel UHD DirectML với dữ liệu mô phỏng công khai. [Hướng dẫn chạy lại và tiếp tục](../../training/README.md) · [Cấu hình](../../configs/cp09.json) · [Nguồn và SHA-256](../../configs/cp09-sources.json).
 
 ## Trạng thái kiểm chứng
 
@@ -14,7 +14,7 @@ Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.j
 | Kaggle GPU | `NOT_VERIFIABLE`. Chưa xác nhận quyền tài khoản, GPU, VRAM, thời lượng phiên hay quota. T4 và 7.200 giây chỉ là yêu cầu của script |
 | Training | `BLOCKED`. Chưa có run ID Kaggle, loss, log epoch, đánh giá overfit, metrics ứng viên, `best.pt`, `last.pt` hay SHA-256 ứng viên |
 | Kaggle GPU inference | `NOT_VERIFIABLE` cho cả hai model. Chưa có so sánh CPU trước và sau fine-tune |
-| Windows GPU | `NOT_VERIFIABLE`. Máy báo Intel UHD Graphics, torch 2.16.0+cpu, CUDA false |
+| Windows GPU | PASS cho ONNX 384×640 qua Intel UHD Graphics và DirectML. PyTorch 2.16.0+cpu, CUDA false. Chưa tích hợp DirectML vào detector production |
 | Windows CPU | Đã đo baseline và hai bản xuất ONNX. Cả ba chạy qua pipeline, xem bên dưới |
 | Regression trước CP09-E | 163/163 PASS trong 208,75 giây. 136 test trước CP09, 27 test CP09. Đã đối chiếu log và JUnit `.cache/cp09/check-5f0bf7ee2e59462ab84f2d7fed0ff8e7/regression.*`. Không có lỗi hay bỏ qua |
 
@@ -61,7 +61,36 @@ Biến đổi đã thực hiện gồm lấy mẫu giữa từng khoảng thời
 - PyPI trả HTTP 404 cho phiên bản `idna==3.23` trong script cũ. Đổi sang `3.22` như bản khóa Windows. Kiểm tra metadata thành công cho cả 10 phiên bản. Đã tạo và tuần tự hóa yêu cầu riêng tư bằng SDK 0.1.40 ngoại tuyến, biên dịch script và kiểm tra loại trừ nguồn test. Bộ test CP09 đạt 40/40 trong 2,53 giây tại `.cache/cp09/check-003b3664a6/`.
 - Bước kiểm tra CUDA nay yêu cầu nhân ma trận trên `cuda:0`, đồng bộ và xác minh kết quả trước khi tải dữ liệu hoặc huấn luyện. Chỉ có kiểm thử ngoại tuyến cho bước này. Chưa có `gpu-smoke.json` thực tế. Nếu runtime gián đoạn, giữ các tệp có thể lấy lại tách khỏi model hợp lệ. Không tự gửi lại job.
 
-## Windows CPU và ONNX Runtime
+## CP09-G/H/I · Tình trạng huấn luyện và đo lại trên Windows
+
+**G bị chặn** trước khi gửi job. Run ID, GPU Kaggle, thời gian train, loss, overfit, checkpoint và SHA-256 ứng viên chưa có. H/I hoàn thành phần baseline. Bảng sau dùng cùng 144 ảnh validation với 744 người, FP32, batch 1 và đầu vào 640×640. [Dữ liệu lần đo vuông](win-f9a1-square/windows.json) · [Lần đo ngang](win-f9a1-wide/windows.json) · [Benchmark so sánh provider](windows-providers.json).
+
+| Model | P | R | mAP50 | mAP50–95 | p50 / p95 ms | FPS | RSS MiB | TP / FP / FN |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| A · YOLOv8n CPU | 0,9015 | 0,8078 | 0,8754 | 0,6538 | 42,766 / 57,300 | 22,567 | 300,50 | 534 / 11 / 210 |
+| B · Fine-tune | — | — | — | — | — | — | — | — |
+| C · ONNX CPU | 0,9015 | 0,8078 | 0,8754 | 0,6538 | 53,014 / 63,057 | 18,721 | 326,75 | 534 / 11 / 210 |
+| D · ONNX fine-tune | — | — | — | — | — | — | — | — |
+
+Các metric chỉ cho lớp person. P/R theo đường cong F1 của `val`. Ma trận TP/FP/FN dùng confidence 0,35, IoU NMS 0,45 và ghép từng hộp ở IoU 0,50. Phát hiện vật thể không có tập hữu hạn các hộp nền để tính TN. Tại ngưỡng ứng dụng, precision/recall thực tế cho hai bản vuông là 0,9798/0,7177. Không có validation loss từ phép đánh giá suy luận này.
+
+Trong lượt Windows riêng cho ảnh ngang, PyTorch tự đệm đạt 33,530 / 43,681 ms và 28,870 FPS. ONNX 384×640 đạt 29,843 / 35,957 ms và 33,624 FPS, mAP50–95 0,654016. Cả hai đạt 529 TP, 10 FP, 215 FN ở ngưỡng ứng dụng. PyTorch vẫn chạy `val` vuông. Không gán mAP của bản vuông cho suy luận PyTorch ngang.
+
+**Tích hợp baseline**. Bốn lần kiểm tra PyTorch và ONNX CPU với 12 frame đầu camera validation 0364 đều cho 108 detection, 9 track ByteTrack, 9 sự kiện mỗi loại vào/ra vùng và bắt đầu/kết thúc lượt, 9 phát hiện POS mô phỏng, 18 ảnh evidence xác minh SHA-256 mỗi lần. Dữ liệu là mô phỏng với vùng thử nghiệm toàn ảnh và POS trống. Không dùng test bán lẻ trong các phép đo mới. Không đánh giá chất lượng nghiệp vụ thu ngân hay thất thoát. Production giữ nguyên model, ByteTrack và luật POS.
+
+**Đo riêng Intel UHD**. Ba lượt mỗi cấu hình theo thứ tự xen kẽ, cùng ONNX 384×640, ONNX Runtime DirectML 1.24.4, 5 lượt làm nóng, 144 ảnh mỗi lượt. Dùng cùng mã tiền xử lý, chạy graph và NMS trên CPU sau khi nhận kết quả. Tắt fallback CPU của graph DirectML và kiểm tra trace các node lúc làm nóng. Số đo không gồm đọc JPEG, tính metric, khởi tạo session hay pipeline cửa hàng. [Chi tiết và SHA-256 của trace](windows-providers.json).
+
+| Provider | p50 / p95 trung vị, ms | FPS trung vị | RSS MiB | P / R | mAP50 / mAP50–95 |
+|---|---:|---:|---:|---:|---:|
+| CPU 8 luồng | 31,283 / 39,053 | 31,305 | 376,23 | 0,901103 / 0,805108 | 0,873896 / 0,654016 |
+| CPU 4 luồng | 32,907 / 37,148 | 30,403 | 374,84 | 0,901103 / 0,805108 | 0,873896 / 0,654016 |
+| Intel UHD DirectML | 29,059 / 35,467 | 33,752 | 474,64 | 0,901106 / 0,805108 | 0,873882 / 0,654083 |
+
+DirectML có p95 trung vị thấp hơn 9,18% so với CPU 8 luồng **trong phép đo provider này**, RSS cao hơn 98,41 MiB. Cả 9 lượt cùng TP/FP/FN 529/10/215, precision 0,9814 và recall 0,7110 ở ngưỡng ứng dụng. Chênh lệch AP dưới 0,0001 và khoảng thời gian đo chồng lấn. Không kết luận độ chính xác tốt hơn. Một lượt DirectML riêng lấy bộ đếm Windows theo tiến trình tại frame 8, 56, 104, 144. Cả bốn mẫu đều dùng 80,76 MiB bộ nhớ GPU dùng chung, 0 byte chuyên dụng. Đây là mẫu sử dụng, không phải dung lượng tối đa hay đỉnh tuyệt đối. `.cache/cp09/providers/*-f1/` là lần thăm dò đã cắt hộp trước khi tính mAP. Đã loại các lượt này, sửa phép ghép trên hộp chưa cắt theo Ultralytics và chạy lại toàn bộ 9 lượt. Kết quả CPU sau sửa khớp cả 4 metric của `val`.
+
+**Quyết định**. Chưa phê duyệt ứng viên hay thay đổi cấu hình. DirectML đáng thử nghiệm thêm trên phần cứng đích. Cần đo pipeline đầy đủ và đánh giá khả năng bỏ sót người trên dữ liệu cửa hàng được phép trước khi triển khai. [Đo hàng đợi và ghi evidence](windows-io.json) dùng tải mô phỏng riêng.
+
+## Kết quả gốc trước CP09-E · Windows CPU và ONNX Runtime
 
 Intel Core i7-11850H, Python 3.11.9, Ultralytics 8.4.262, OpenCV 5.1.0, ONNX 1.24.0 và ONNX Runtime 1.32.0 CPU. Nguồn gồm [lần chạy vuông](windows-baseline.json), [lần chạy ngang](windows-wide.json) và [hai lượt lặp đảo thứ tự](windows-repeat.json). Mỗi backend chạy trong tiến trình riêng. Bỏ 5 lượt làm nóng rồi đo 144 ảnh validation, batch 1, FP32, chỉ lớp 0, confidence 0,35 và IoU NMS 0,45. Đo từ `predict` đến khi nhận hộp trên CPU. Loại thời gian đọc ảnh, khởi tạo model, tracking, SQLite và evidence. FPS tính bằng số ảnh chia tổng thời gian suy luận. RAM là RSS lớn nhất lấy mẫu sau mỗi ảnh.
 
@@ -101,5 +130,7 @@ Cả hai bản xuất đều đến từ [YOLOv8n pretrained COCO](https://githu
 | `cp09/cpu01/yolov8n.onnx` | cpu01 | 12824182 | `f80c475dcb40e28560ab73fe67423189c0297c3579640511d381f7ffa7be36d7` |
 | `cp09/cpu-wide01/yolov8n.onnx` | cpu-wide01 | 12756982 | `941a896dc8d9d9ed95b3d2be210eadb390bdfb6f79f5383caeafccf5802e2825` |
 | `cp09/baseline-01/yolov8n.onnx` | xuất thử, vuông | 12824182 | `943fd05ab1f02c69a5719615654c025ab14483ace8d2f1b92b928508621af916` |
+| `cp09/win-f9a1-square/yolov8n.onnx` | đo lại, vuông | 12824182 | `74807479cf865c87d36e20e7c51f147e3812899ffe78db1e5013fc26b708472d` |
+| `cp09/win-f9a1-wide/yolov8n.onnx` | đo lại, ngang | 12756982 | `a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f` |
 
 ONNX opset 17, FP32, NMS ngoài model. Đầu vào BCHW 1×3×640×640 hoặc 1×3×384×640. Đầu ra lần lượt 1×84×8400 và 1×84×5040. ONNX checker và CPUExecutionProvider đã chạy. Sai lệch tuyệt đối lớn nhất khi đối chiếu tensor thô trên một ảnh là 0,001801 và 0,001343, trong phép thử kết hợp `rtol=1e-4`, `atol=1e-3`. Tải lại model gốc, tái xuất, chọn model riêng cho lần thử và rollback theo [hướng dẫn](../../training/README.md). Không thay đường dẫn production.

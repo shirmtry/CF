@@ -55,6 +55,31 @@ $env:PYTHONPATH = $null
 
 Dùng cùng phiên bản CP08, OpenCV 5.1.0.95 và ảnh đã xác minh. Nếu bộ giải mã tạo JPEG khác hash, kiểm tra lại nguồn, bộ giải mã và các tệp trong danh mục mẫu. Giữ nguyên bản đã kiểm toán. `training.windows` kiểm tra SHA-256 trước khi nạp trọng số, đối chiếu model với ONNX Runtime CPU, chạy hai tiến trình đo độc lập rồi ghi `reports/cp09/<run>/windows.json`. Kết quả lặp nằm trong `reports/cp09/<run>/timings.json`. Mỗi lần xuất vào `models/cp09/<run>/`. Metadata xuất có thể làm SHA-256 ONNX thay đổi giữa hai lần chạy.
 
+Từ CP09-I, các lệnh `training.windows` chỉ chạy validation theo mặc định. Đánh giá retail cần `--retail` sau khi đã chốt model. Bài tích hợp lấy 12 frame validation camera 0364, dùng vùng giả lập và DB mới. Bảng TP/FP/FN đánh giá đúng ngưỡng vận hành, tách biệt với P/R do Ultralytics chọn khi chạy `val`. Kiểm tra danh mục ảnh không thay thế kiểm tra nguồn từ xa. `training.audit` truy cập thẻ dữ liệu và metadata công khai tại revision đã khóa, không tải lại video. Dùng ID mới mỗi lần.
+
+### Đo ONNX Runtime CPU và DirectML trên Windows
+
+Cần bản `--wide` của cùng model. Dùng `$id = 'recheck-f9ace4ed87'` và `$wideRun = 'win-f9a1-wide'` để chỉ định bộ dữ liệu và bản xuất đã đo trên máy hiện tại. Nếu tạo từ đầu, dùng ID đã chuẩn bị và đặt `$wideRun = "wide-$trial"`. Môi trường DirectML riêng cho Python 3.11 x64 trên Windows. Các phụ thuộc chung lấy từ môi trường CP08 và thư mục ONNX.
+
+```powershell
+. .\scripts\cp09-env.ps1
+$dml = "$cp09\directml-1.24.4"
+if (!(Test-Path -LiteralPath $dml)) {
+    & $python -m pip install --target $dml --require-hashes --no-deps --only-binary :all: --no-compile -r training\requirements-directml.txt
+    if ($LASTEXITCODE) { throw 'DirectML installation failed' }
+}
+$env:PYTHONPATH = "$dml;$cp09\onnx"
+$tag = [guid]::NewGuid().ToString('N').Substring(0,8)
+foreach ($case in @('cpu-8-v1','dml-8-v1','cpu-4-v1','cpu-4-v2','dml-8-v2','cpu-8-v2','dml-8-v3','cpu-8-v3','cpu-4-v3')) {
+    $device, $threads, $pass = $case.Split('-')
+    & $python -m training.providers $id $wideRun "$case-$tag" $device --threads $threads
+    if ($LASTEXITCODE) { throw 'Provider execution or validation failed' }
+}
+$env:PYTHONPATH = $null
+```
+
+Mỗi tiến trình lưu `result.json` và trace profiler trong `.cache/cp09/providers/<run>/`. Kiểm tra model SHA-256, SHA-256 danh mục mẫu, phiên bản runtime, cấu hình và provider trước khi lấy trung vị từng chỉ số qua ba lần. Graph DirectML chỉ được chấp nhận khi có sự kiện node đúng provider và đã tắt cơ chế chuyển graph sang CPU. Tiền xử lý và NMS vẫn chạy trên CPU. Đo bộ nhớ đồ họa riêng qua `Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory`, lọc đúng PID Python chạy DirectML và tách `DedicatedUsage` với `SharedUsage`. Dùng `$cp09\onnx` riêng khi quay lại bài CPU Ultralytics. Không thay cấu hình detector sản xuất.
+
 ## Khi đã có tệp xác thực hợp lệ
 
 Chỉ dùng `C:\.kaggle\kaggle.json` dạng JSON có hai trường chuỗi `username` và `key`. Dùng phiên bản script từ CP09-E trở đi. Phiên bản ở CP09-D dùng đường dẫn cũ và không được chạy. PowerShell tạo profile trống riêng trên D. Chỉ tiến trình Python đọc tệp và đặt biến xác thực, sau đó xóa chúng trong `finally`. Không chép tệp, truyền khóa qua tham số, đăng nhập tương tác, dùng thư mục Kaggle mặc định hay đưa thông tin tài khoản vào notebook. Khi thiếu tệp, dừng phần Kaggle.
