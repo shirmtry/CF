@@ -324,18 +324,41 @@ def cmd_jobs(args: argparse.Namespace) -> int:
 
 
 def cmd_benchmark(args: argparse.Namespace) -> int:
-    from store_assistant.benchmarks.benchmark import run_benchmark
-
-    settings, db = _prepare(args)
-    report = run_benchmark(
-        settings,
-        db,
-        frames=args.frames,
-        fps=args.fps,
-        model_path=args.model,
-        detector=args.detector,
-        output=Path(args.output) if args.output else None,
+    from store_assistant.benchmarks.benchmark import (
+        run_benchmark,
+        run_evidence_benchmark,
+        run_full_benchmark,
+        run_queue_benchmark,
+        run_stability_benchmark,
     )
+
+    settings, _db = _prepare(args)
+    output = Path(args.output) if args.output else None
+    if args.suite == "full":
+        report = run_full_benchmark(
+            settings,
+            pipeline_frames=args.frames,
+            queue_frames=args.queue_frames,
+            evidence_snapshots=args.evidence_snapshots,
+            stability_frames=args.stability_frames,
+            model_path=args.model,
+            output=output,
+        )
+    elif args.suite == "queue":
+        report = run_queue_benchmark(settings, frames=args.frames, output=output)
+    elif args.suite == "evidence":
+        report = run_evidence_benchmark(settings, snapshots=args.evidence_snapshots, output=output)
+    elif args.suite == "stability":
+        report = run_stability_benchmark(settings, frames=args.stability_frames, output=output)
+    else:
+        report = run_benchmark(
+            settings,
+            frames=args.frames,
+            fps=args.fps,
+            model_path=args.model,
+            detector=args.detector,
+            output=output,
+        )
     _print_json(report)
     return 0
 
@@ -436,11 +459,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--status", default=None, choices=["queued", "running", "completed", "failed"])
     p.set_defaults(func=cmd_jobs)
 
-    p = sub.add_parser("benchmark", help="Run performance benchmark on synthetic frames.")
+    p = sub.add_parser("benchmark", help="Run performance benchmarks (synthetic pipeline, YOLO CPU, queue, evidence, stability).")
+    p.add_argument("--suite", choices=["pipeline", "full", "queue", "evidence", "stability"], default="pipeline")
     p.add_argument("--frames", type=int, default=60)
     p.add_argument("--fps", type=float, default=15.0)
     p.add_argument("--model", default=None)
     p.add_argument("--detector", choices=["synthetic", "yolo"], default="synthetic")
+    p.add_argument("--queue-frames", type=int, default=200)
+    p.add_argument("--evidence-snapshots", type=int, default=20)
+    p.add_argument("--stability-frames", type=int, default=400)
     p.add_argument("--output", default=None)
     p.set_defaults(func=cmd_benchmark)
 

@@ -47,3 +47,98 @@ The YOLO benchmark measures CPU inference on blank synthetic frames (a lower bou
 - Tracking/analytics/SQLite pipeline overhead is small: p95 ~1–2 ms per frame excluding inference; synthetic throughput exceeds the 15 FPS target.
 - YOLOv8n on CPU is ~11 FPS warm at 640×360, below 15 FPS / 50 ms p95. For real multi-camera or 15+ FPS deployments, use CUDA-enabled torch on a GPU, a smaller/quantized model, or frame sampling (e.g. process every 2nd–3rd frame with ByteTrack prediction filling gaps).
 - CUDA was unavailable in this environment; no GPU claim is made.
+
+---
+
+# CP08 — Real-world performance & resource measurements (2026-12-27, same host)
+
+Command (Windows-native, all temp data under `data/benchmarks/bench_*` on `D:` and removed after run):
+
+```powershell
+. D:\CF\tools\env.ps1
+cd D:\CF\ai-store-assistant
+.\.venv\Scripts\python.exe -m store_assistant.benchmarks.benchmark --suite full `
+  --frames 60 --queue-frames 300 --evidence-snapshots 30 --stability-frames 600 `
+  --output D:\CF\ai-store-assistant\.cache\benchmarks\cp08-full.json
+```
+
+Environment: Windows 10.0.26100, Python 3.11.9, 16 logical CPUs, `torch 2.16.0+cpu`, **`torch.cuda.is_available() = False`** (CUDA not available; no CUDA claim), `psutil` resources, `opencv-python 5.1.0`. Raw JSON is kept in ignored cache `ai-store-assistant\.cache\benchmarks\cp08-full.json`.
+
+## 4. Synthetic shared pipeline (60 frames, 640×360, scripted detector) — **SIMULATION**
+
+| Metric | Value |
+|---|---|
+| Wall time / throughput | ~29.3 FPS (`frames_per_second = 29.31`) |
+| Per-frame p50 / p95 / max | 0.955 ms / 1.165 ms / 2.682 ms |
+| Detection / tracking / analytics totals | 0.286 ms / 6.282 ms / 0.921 ms (scripted demo detector) |
+| RSS after run | 249.0 MB |
+| Process CPU time during run | 3.8% of one core-equivalent (single-process CPU time ÷ wall) |
+| 50 ms p95 target | PASS for synthetic pipeline only |
+
+This is **synthetic** throughput (scripted detector + synthetic frames); it says nothing about real YOLO inference latency.
+
+## 5. YOLOv8n CPU inference (60 frames, 640×360 synthetic frames, warm model, CPU) — **REAL INFERENCE, CPU**
+
+| Metric | Value |
+|---|---|
+| Device | `cpu` (`torch 2.16.0+cpu`, CUDA false) |
+| Wall throughput | 16.33 FPS |
+| Per-frame p50 / p95 / avg / max | 51.6 ms / **61.3 ms** / 52.5 ms / 80.1 ms |
+| Detection total | 3072.3 ms (60 frames, ~51.2 ms/frame) |
+| Detections / tracks | 0 / 0 (frames contain a synthetic drawn box, not a real person — accuracy is not measured here; real-image verification is in `tests/test_integration.py::test_real_yolo_pipeline_on_sample_video`) |
+| RSS after run | 305.0 MB |
+| Process CPU utilization | 747% (PyTorch multi-threaded CPU; CPU time can exceed wall time) |
+| 50 ms p95 target | **NOT MET on CPU** for this 640×360 workload (p95 ≈ 61.3 ms) |
+
+The 50 ms p95 target is **only** demonstrated for the synthetic pipeline. Real YOLOv8n CPU inference on this host measures ~51.6 ms p50 / ~61.3 ms p95 (around 16 FPS) at 640×360; it is not claimed to meet 50 ms. CUDA is not claimed because `torch.cuda.is_available()` is false.
+
+## 6. Bounded frame queue (300 frames, 500 FPS paced producer, 3 ms consumer delay, queue size 8) — **SIMULATION**
+
+| Metric | Value |
+|---|---|
+| Frames produced / consumed / dropped (drop-oldest) | 300 / 221 / 79 |
+| Max queue depth / queue maxsize | 8 / 8 (bounded) |
+| Queue latency p50 / p95 | 18.0 ms / 19.7 ms |
+| Consumer loop p95 | 3.69 ms |
+| Wall / throughput | 0.750 s / ~295 FPS consumed |
+| RSS delta | 0.0 MB |
+| Clean shutdown | true (reader thread stopped, queue drained) |
+| CPU utilization | 41.7% |
+
+Dropped frames are expected with drop-oldest when the consumer (3 ms delay) is slower than the paced producer; memory stays bounded by `queue_size`.
+
+## 7. Evidence export (30 snapshots, 640×360 JPEG + SHA-256 + SQLite metadata) — **SIMULATION**
+
+| Metric | Value |
+|---|---|
+| Snapshot write+DB p50 / p95 | 153.1 ms / 534.1 ms (large variance from D: storage/OS write latency) |
+| Read (DB + JPEG file) p50 / p95 | 2.63 ms / 2.96 ms |
+| Bytes per snapshot (avg) / total | 12.5 KB / 373.8 KB |
+| RSS after | 305.1 MB |
+
+## 8. Long-running stability & memory growth (600 frames, 640×360, scripted detector) — **SIMULATION**
+
+| Metric | Value |
+|---|---|
+| Frames processed / status | 600 / completed |
+| Throughput | 126.3 FPS |
+| Per-frame p50 / p95 | 1.50 ms / 1.75 ms |
+| RSS growth after warmup | 0.0 MB |
+| Python traced growth after warmup | +0.022 MB (tracemalloc cap; peak 1.367 MB) |
+| Evidence stored / evidence dir / DB size | 2 files / 5.1 KB / 176 KB |
+| Memory growth check | OK (thresholds: RSS +25 MB, traced +8 MB) |
+| Samples collected | 12 (every 50 frames) |
+
+The stability run uses bounded evidence (per-track cap), bounded events (finalize at end), bounded queue, and no per-frame accumulation except timing samples; observed Python traced growth is ~0.02 MB over 600 frames.
+
+## 9. RTSP ingestion — **NOT_VERIFIABLE**
+
+No real RTSP URL/permitted endpoint exists in this environment, and the project rules forbid connecting to a camera without explicit permission. Actual RTSP ingestion performance, reconnect timing against a real network interruption and real-network FPS therefore remain **NOT_VERIFIABLE** on this host. Camera lifecycle (timeouts, reconnect/backoff, decode failures, lost-source error, bounded queue, clean shutdown) is covered by mocked-capture tests in `tests/test_cp08_camera.py`.
+
+## 10. CP08 conclusions
+
+- Synthetic pipeline p95 ≈ 1.2 ms and real YOLOv8n CPU p95 ≈ 61.3 ms are **separate** results; only synthetic is below the 50 ms target.
+- Bounded queue caps memory/depth (max depth 8, RSS delta 0.0 MB) with drop-oldest and records p50/p95 latency.
+- Long stability run shows flat RSS and ~0.02 MB traced growth; evidence count stays bounded (2).
+- CUDA is not available (`torch 2.16.0+cpu`), so no GPU claim is made.
+- Real RTSP performance is unmeasured (`NOT_VERIFIABLE`) without an authorised endpoint.

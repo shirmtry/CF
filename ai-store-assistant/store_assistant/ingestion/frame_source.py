@@ -316,7 +316,11 @@ class SyntheticFrameSource(FrameSource):
         self._start_time = start_time
         self.source_name = source_name
         self._index = 0
+        self._frames_read = 0
         self._opened = False
+
+    def stats_dict(self) -> dict[str, Any]:
+        return {"frames_read": self._frames_read, "source_type": "synthetic"}
 
     @property
     def fps(self) -> float:
@@ -353,6 +357,7 @@ class SyntheticFrameSource(FrameSource):
             raise FrameSourceError("frame_factory must return a BGR HxWx3 numpy array")
         base = self._start_time or utcnow()
         timestamp = base + timedelta(seconds=index / self._fps)
+        self._frames_read += 1
         return FramePacket(
             frame_index=index,
             timestamp=timestamp,
