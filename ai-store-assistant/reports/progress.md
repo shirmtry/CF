@@ -13,7 +13,20 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP04 | Customer analytics, POS parser/auditor/service, Evidence Manager, alert notifiers, shared pipeline | `e913275` | PUSHED | VERIFIED |
 | CP05 | FastAPI, dashboard + zone editor, pipeline jobs, Telegram webhook, CLI, demo mode | `c2b4c21` | PUSHED | VERIFIED |
 | CP06 | Integration tests, real YOLO sample-video test, benchmark, docs/config examples, SQLite tuning, final reports | `9773b59` | PUSHED | VERIFIED (`repos/shirmtry/CF/commits/main` = `9773b59`) |
-| CP07 | Cập nhật báo cáo với SHA CP06 + xác minh remote lần cuối | (HEAD cuối) | PUSHED | VERIFIED bằng `git rev-parse` + GitHub API |
+| CP07 | Báo cáo cuối và đối chiếu CP06 | `a8ff5c5` | PUSHED | Tổ tiên của `004cfb2` trên GitHub |
+| CP08-A | Cấu hình, readiness và nhật ký | `907e42c` | PUSHED | Trong lịch sử `main` |
+| CP08-A2 | Script Windows, backup và restore | `ed11bea` | PUSHED | Trong lịch sử `main` |
+| CP08-B | Hàng đợi job SQLite và phục hồi sau restart | `cf7af68` | PUSHED | Trong lịch sử `main` |
+| CP08-C | Timeout, kết nối lại camera và hàng đợi frame | `b7acea9` | PUSHED | Trong lịch sử `main` |
+| CP08-D | POS webhook, đối soát và trạng thái xác minh | `36ef846` | PUSHED | Trong lịch sử `main` |
+| CP08-E | Bộ benchmark CPU, RAM, queue, evidence và độ ổn định | `004cfb2` | PUSHED | `git ls-remote origin refs/heads/main` |
+
+## CP08-E kiểm tra lại trên Windows
+
+- Khi tiếp tục, `main` và GitHub cùng trỏ tới `004cfb2b679eea6832519d2141f0c3e71760a2ae`. `git merge-base --is-ancestor` xác nhận CP07 là `a8ff5c51bfdc806edb42e27931aa13c79681e125`.
+- Giữ thay đổi `psutil>=5.9` trong `requirements.txt` và đồng bộ `pyproject.toml` với bản khóa `7.2.2`. README và bài E2E có sẵn dành cho CP08-F.
+- Hai lần đo mới hoàn thành cả năm phần cục bộ. Xem [kết quả và dữ liệu gốc](benchmark-results.md#cp08-e-windows-verification) để đối chiếu với lần trước. RTSP chưa xác minh.
+- `pytest` cho `test_cp08_perf.py`, `test_integration.py`, `test_pipeline.py`, `test_evidence.py` và `test_cp08_camera.py` đạt **30 PASS, 0 FAIL, 0 bỏ qua** trong 59,77 giây. Test YOLO trên video mẫu đã chạy. Log và JUnit nằm ở `.cache/cp08-20261227-2021/cp08-e.{txt,xml}`.
 
 ## CP06 chi tiết
 

@@ -20,6 +20,7 @@ htmlcov/
 /logs/*
 /reports/*
 !/reports/*.md
+!/reports/cp08-benchmark-20261227.json
 /config/*.local.yaml
 *.onnx
 *.pt

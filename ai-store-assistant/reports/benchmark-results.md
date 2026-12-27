@@ -1,5 +1,48 @@
 # Benchmark results (2026-12-27)
 
+## CP08-E Windows verification
+
+Two new full runs used the benchmark in `004cfb2b679eea6832519d2141f0c3e71760a2ae`. The [three JSON reports](cp08-benchmark-20261227.json) are in time order, including the original CP08 run. All three used Python 3.11.9, 16 logical CPUs, torch 2.16.0+cpu, 640×360 input and no CUDA. The tables farther down describe the earlier runs.
+
+| Metric | Original 09:45 UTC | 13:23 UTC | 13:26 UTC |
+|---|---:|---:|---:|
+| Scripted p50 / p95 (ms), 60 frames | 0.955 / 1.165 | 0.939 / 1.227 | 0.911 / 1.121 |
+| Scripted wall FPS | 29.31 | **12.49** | 40.22 |
+| YOLOv8n CPU p50 / p95 (ms), 60 frames after warmup | 51.622 / **61.328** | 30.333 / 36.848 | 25.998 / 33.584 |
+| YOLO wall FPS | 16.33 | 25.45 | 28.77 |
+| YOLO process CPU / final RSS (MiB) | 747.2% / 305.04 | 723.9% / 323.93 | 700.6% / 323.76 |
+| Queue consumed / dropped, 300 produced | 221 / 79 | 222 / 78 | 223 / 77 |
+| Queue p95 (ms) | 19.667 | 19.810 | 20.035 |
+| 30 snapshots, write + DB / read p95 (ms) | 534.103 / 2.956 | 485.808 / 19.859 | 491.999 / 33.634 |
+| Stability over 600 frames (FPS) | 126.29 | 122.56 | 114.55 |
+| RSS / Python growth after warmup (MiB) | 0.00 / +0.022 | +0.03 / +0.021 | +0.01 / +0.021 |
+
+**Performance verdict.** The scripted p95 passed the 50 ms target on all three runs. The original YOLO CPU result exceeded 50 ms. Both new measurements fell below it. All YOLO runs used a real model with synthetic frames and zero people detected. This workload cannot establish a sustained latency bound for a store. Process CPU is expressed relative to one core. The 13:23 scripted run missed 15 wall FPS and had a maximum frame time of 612.423 ms. The per-frame timer stops after analytics, while wall time includes evidence writes and SQLite work.
+
+All five local sections completed without reported errors in both new runs. In all three runs the queue peaked at 8/8, drained and shut down cleanly. The stability check passed with 12 samples at 50-frame intervals and two evidence images per run. RSS growth stayed below 25 MiB and traced growth below 8 MiB. A 600-frame run gives limited evidence about longer operation. RTSP remains `NOT_VERIFIABLE`.
+
+### Reproduce the verification
+
+Run from `D:\CF\ai-store-assistant` using a fresh output folder for each pass.
+
+```powershell
+. D:\CF\tools\env.ps1
+$run = Join-Path $PWD ('.cache\cp08-' + [guid]::NewGuid().ToString('N'))
+$env:STORE_ASSISTANT_DATA_DIR = Join-Path $run 'data'
+$env:STORE_ASSISTANT_LOG_DIR = Join-Path $run 'logs'
+$env:STORE_ASSISTANT_CONFIG_DIR = Join-Path $run 'config'
+$env:STORE_ASSISTANT_YOLO_DEVICE = 'cpu'
+.\.venv\Scripts\python.exe -m store_assistant benchmark --suite full --frames 60 --queue-frames 300 --evidence-snapshots 30 --stability-frames 600 --output (Join-Path $run 'full.json')
+```
+
+| Local source under `.cache` | SHA-256 of the original bytes |
+|---|---|
+| `benchmarks/cp08-full.json` | `342a6e2473d5daa64fbfcf1b202d59d7c2f2553c2423281caa64f5fa0f445a1a` |
+| `cp08-20261227-2021/cp08-full.json` | `f95bbd0209b75326b0f100a03bae9e88f78ec449ceac0e7a5bf00e2146e174df` |
+| `cp08-20261227-2021/cp08-repeat.json` | `0af79fc22fed4da2d900230e01a3f44e8f1aa4017ef646af426cdb255a9a37a1` |
+
+## Historical CP06 measurements
+
 Environment: Windows 10.0.26100, Python 3.11.9 (`D:\CF\tools\python311`), venv `D:\CF\ai-store-assistant\.venv`, CPU-only `torch 2.16.0+cpu` (`cuda=False`), `ultralytics 8.4.262`, `numpy 2.4.6`, `scipy 1.17.1`, `opencv-python 5.1.0.95`, SQLite WAL with `synchronous=NORMAL`. All temporary benchmark DB/evidence files were created under `data/benchmarks/bench_*` on `D:` and removed after each run.
 
 Commands:
@@ -50,7 +93,9 @@ The YOLO benchmark measures CPU inference on blank synthetic frames (a lower bou
 
 ---
 
-# CP08 — Real-world performance & resource measurements (2026-12-27, same host)
+# CP08 original run (2026-12-27, 09:45 UTC)
+
+The following command is the historical invocation. Use the new folder procedure above for any rerun to preserve the original JSON.
 
 Command (Windows-native, all temp data under `data/benchmarks/bench_*` on `D:` and removed after run):
 
