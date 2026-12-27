@@ -99,12 +99,16 @@ class TelegramNotifier(BaseNotifier):
         return f"TelegramNotifier(enabled={self.enabled}, chat_id={'***' if self._chat_id else ''})"
 
     def send(self, alert: Alert) -> NotifierResult:
-        if not self.enabled:
+        return self.send_message(format_alert_text(alert))
+
+    def send_message(self, text: str, chat_id: str | None = None) -> NotifierResult:
+        target_chat = str(chat_id).strip() if chat_id is not None else self._chat_id
+        if not self._token or not target_chat:
             return NotifierResult(self.channel, False, error="telegram not configured")
         url = f"https://api.telegram.org/bot{self._token}/sendMessage"
         payload = {
-            "chat_id": self._chat_id,
-            "text": format_alert_text(alert),
+            "chat_id": target_chat,
+            "text": text,
             "disable_web_page_preview": True,
         }
         client = self._client

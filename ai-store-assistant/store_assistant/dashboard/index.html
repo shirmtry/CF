@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Store Assistant</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">AS</div>
+      <div>
+        <h1>AI Store Assistant</h1>
+        <p id="healthText" class="muted">Connecting...</p>
+      </div>
+    </div>
+    <div class="controls">
+      <label>Store <input id="storeId" value="store-1" autocomplete="off"></label>
+      <label>Camera <input id="cameraId" value="cam-1" autocomplete="off"></label>
+      <label>API key <input id="apiKey" type="password" placeholder="optional" autocomplete="off"></label>
+      <button id="refreshBtn" class="ghost">Refresh</button>
+      <button id="demoBtn" class="primary">Run synthetic demo</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis">
+      <article class="kpi"><span>Unique visitors</span><strong id="kpiVisitors">0</strong><small id="kpiAvgVisit">avg visit 0s</small></article>
+      <article class="kpi"><span>Peak occupancy</span><strong id="kpiOccupancy">0</strong><small id="kpiAvgOccupancy">avg 0</small></article>
+      <article class="kpi"><span>Conversion</span><strong id="kpiConversion">n/a</strong><small id="kpiCheckout">no checkout zone</small></article>
+      <article class="kpi"><span>Revenue</span><strong id="kpiRevenue">0</strong><small id="kpiTickets">0 completed</small></article>
+      <article class="kpi"><span>Audit findings</span><strong id="kpiFindings">0</strong><small id="kpiFindingSeverity">high 0 / critical 0</small></article>
+      <article class="kpi"><span>Open alerts</span><strong id="kpiAlerts">0</strong><small id="kpiEvents">0 events</small></article>
+    </section>
+
+    <div class="grid two">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Zone editor</h2>
+          <span class="hint">Click canvas to add points · right-click removes last point</span>
+        </div>
+        <div class="zone-editor">
+          <div class="canvas-wrap">
+            <canvas id="zoneCanvas" width="640" height="360"></canvas>
+          </div>
+          <div class="zone-form">
+            <label>Zone name <input id="zoneName" placeholder="Checkout"></label>
+            <label>Zone type
+              <select id="zoneType">
+                <option value="entrance">entrance</option>
+                <option value="checkout" selected>checkout</option>
+                <option value="shelf">shelf</option>
+                <option value="aisle">aisle</option>
+                <option value="restricted">restricted</option>
+                <option value="storage">storage</option>
+                <option value="other">other</option>
+              </select>
+            </label>
+            <label>Color <input id="zoneColor" type="color" value="#22c55e"></label>
+            <div class="buttons">
+              <button id="saveZoneBtn" class="primary">Save zone</button>
+              <button id="clearZoneBtn" class="ghost">Clear draft</button>
+              <button id="deleteZoneBtn" class="danger">Delete selected</button>
+            </div>
+            <div id="zoneStatus" class="status"></div>
+          </div>
+        </div>
+        <div id="zoneList" class="chips"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Customer &amp; zone analytics</h2>
+          <span id="peakHour" class="hint">peak hour: n/a</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Zone</th><th>Type</th><th>Entries</th><th>Exits</th><th>Visitors</th><th>Avg dwell</th></tr></thead>
+            <tbody id="zoneStatsBody"></tbody>
+          </table>
+        </div>
+        <h3>Visits per hour</h3>
+        <div id="hourBars" class="bars"></div>
+      </section>
+    </div>
+
+    <div class="grid two">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>POS import &amp; audit</h2>
+          <span class="hint">CSV: one row per item or per transaction</span>
+        </div>
+        <form id="posForm" class="inline-form">
+          <input id="posFile" type="file" accept=".csv,.txt,text/csv">
+          <button type="submit" class="primary">Import POS CSV</button>
+          <button type="button" id="auditPosBtn" class="ghost">Run POS audit</button>
+        </form>
+        <div id="posStatus" class="status"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Severity</th><th>Rule</th><th>Transaction</th><th>Track</th><th>Message</th><th>Evidence</th></tr></thead>
+            <tbody id="findingsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Alerts</h2>
+          <span class="hint">Telegram / webhook delivery uses bounded 429/503 retries</span>
+        </div>
+        <div id="alertsList" class="cards"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Recent events</h2>
+        <span class="hint">Latest 100 events for the selected store &amp; camera</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Type</th><th>Track</th><th>Zone</th><th>Details</th><th>Evidence</th></tr></thead>
+          <tbody id="eventsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid two">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Visitor tracks</h2>
+          <span class="hint">Latest 100</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Track</th><th>Run</th><th>Started</th><th>Duration</th><th>Zones</th><th>Hits</th></tr></thead>
+            <tbody id="tracksBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Pipeline runs</h2>
+          <span class="hint">Latest 20</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Run</th><th>Status</th><th>Source</th><th>Frames</th><th>Tracks</th><th>Evidence</th><th>Started</th></tr></thead>
+            <tbody id="runsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Evidence gallery</h2>
+        <span class="hint">JPEG snapshots stored on D: with SHA-256 metadata</span>
+      </div>
+      <div id="evidenceGrid" class="evidence-grid"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
