@@ -1,6 +1,6 @@
 # Run in a separate PowerShell process. Never forward CLI stdout/stderr directly.
 param(
-    [ValidateSet('check', 'submit', 'collect')][string]$Action = 'check',
+    [ValidateSet('check', 'status', 'submit', 'collect')][string]$Action = 'check',
     [ValidatePattern('^cp09-[a-f0-9]{12}$')][string]$RunId,
     [ValidateRange(1, 1000000)][int]$Version = 1
 )
@@ -24,13 +24,13 @@ $env:KAGGLE_CONFIG_DIR = $profileDir
 try {
     # Only the short-lived Python process reads the file and sets authentication variables.
     $env:PYTHONPATH = "$cp09\cli"
-    if ($Action -eq 'collect') {
-        if (!$RunId) { throw 'Collection requires a run ID' }
-        & $python -m training.account collect $RunId $Version
+    if ($Action -in @('status', 'collect')) {
+        if (!$RunId) { throw 'Specify a run ID' }
+        & $python -m training.account $Action $RunId $Version
     } else {
         & $python -m training.account $Action
     }
-    if ($LASTEXITCODE) { throw 'BLOCKED - Kaggle preflight failed' }
+    if ($LASTEXITCODE) { throw 'BLOCKED - Kaggle action failed' }
 } finally {
     $env:KAGGLE_USERNAME = $null
     $env:KAGGLE_KEY = $null

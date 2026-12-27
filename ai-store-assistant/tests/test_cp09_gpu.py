@@ -118,6 +118,28 @@ def test_invalid_slug_and_unexpected_payload(monkeypatch):
         submission.kernel_source(RUN)
 
 
+def test_status_reads_only_the_pinned_version_without_starting_a_job(monkeypatch):
+    monkeypatch.setenv('KAGGLE_USERNAME', 'test-owner')
+    def status(ref):
+        assert ref == f'test-owner/{RUN}/2'
+        return SimpleNamespace(status=SimpleNamespace(name='QUEUED'), failure_message='private details')
+    def version(api, owner, run, number):
+        assert (owner, run, number) == ('test-owner', RUN, 2)
+        return record
+    api = SimpleNamespace(kernels_status=status)
+    metadata = SimpleNamespace(is_private=True, enable_gpu=True, machine_shape='NvidiaTeslaT4')
+    record = SimpleNamespace(metadata=metadata, blob=SimpleNamespace(source=submission.kernel_source(RUN)))
+    monkeypatch.setattr(submission, 'get_version', version)
+    console = StringIO()
+    submission.dispatch(api, ['status', RUN, '2'], 0, lambda fn: fn(), console)
+    text = console.getvalue()
+    assert 'runtime QUEUED' in text and 'GPU availability NOT_VERIFIABLE' in text
+    assert 'test-owner' not in text and 'private details' not in text
+    record.blob.source += 'changed'
+    with pytest.raises(ValueError, match='mismatch'):
+        submission.dispatch(api, ['status', RUN, '2'], 0, lambda fn: fn(), console)
+
+
 def test_overfit_warning_compares_best_to_last(tmp_path):
     log = tmp_path / 'curve.csv'
     log.write_text('epoch,train/box_loss,train/cls_loss,train/dfl_loss,val/box_loss,val/cls_loss,'

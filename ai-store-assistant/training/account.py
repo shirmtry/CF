@@ -88,10 +88,11 @@ def authenticate(api, username, key):
     print('Account access PASS (personal kernels)', file=CONSOLE, flush=True)
 
 
-def check_account(api):
+def check_account(api, *, preflight=True):
     quota = read_api(api.quota_view)
-    print('GPU availability NOT_VERIFIABLE (requires CUDA smoke test)', file=CONSOLE, flush=True)
-    print('Runtime availability NOT_VERIFIABLE (requires session)', file=CONSOLE, flush=True)
+    if preflight:
+        print('GPU availability NOT_VERIFIABLE (requires CUDA smoke test)', file=CONSOLE, flush=True)
+        print('Runtime availability NOT_VERIFIABLE (requires session)', file=CONSOLE, flush=True)
     gpu = quota.gpu_quota
     if gpu is None or gpu.total_time_allowed is None or gpu.time_used is None or gpu.time_reserved is None:
         print('GPU quota NOT_VERIFIABLE', file=CONSOLE, flush=True)
@@ -126,7 +127,7 @@ def execute():
     import kaggle
     try:
         authenticate(kaggle.api, username, key)
-        remaining = check_account(kaggle.api)
+        remaining = check_account(kaggle.api, preflight=sys.argv[1:] in (['check'], ['submit']))
         if sys.argv[1:] != ['check']:
             from training.submission import dispatch
             if sys.argv[1:] == ['submit'] and remaining is None:

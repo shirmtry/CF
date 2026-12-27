@@ -90,6 +90,12 @@ Từ CP09-G, chỉ đọc `C:\Users\dinht\.kaggle\kaggle.json`. PowerShell kiể
 & .\scripts\cp09-kaggle.ps1 -Action check
 ```
 
+Để kiểm tra một job đã gửi, dùng `status`. Lệnh chỉ đọc trạng thái theo phiên bản, kiểm tra cờ riêng tư, yêu cầu GPU và đối chiếu mã trên Kaggle với script sinh từ bản mã hiện tại. Lệnh chỉ xác nhận CUDA sau khi đã tải và kiểm tra đủ bằng chứng cho phiên bản tương ứng. `QUEUED` nghĩa là đang xếp hàng. Không gọi `submit` để kiểm tra trạng thái.
+
+```powershell
+& .\scripts\cp09-kaggle.ps1 -Action status -RunId cp09-5e059256317d -Version 1
+```
+
 Chỉ thực hiện lệnh kế tiếp khi đã xác thực và muốn sử dụng hạn mức. Mỗi lần gọi `submit` tạo **một job GPU riêng tư mới**. Lưu ID và phiên bản mà script hiển thị. Nếu phản hồi gửi job bị mất, kiểm tra tài khoản bằng ID vừa in trước khi gửi lại. Không tự động gửi lại lệnh tạo job.
 
 ```powershell

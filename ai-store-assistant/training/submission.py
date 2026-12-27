@@ -1,4 +1,5 @@
 """Private, version-pinned Kaggle submission and bounded collection."""
+import hashlib
 import json
 import os
 import re
@@ -44,6 +45,37 @@ def make_request(request, owner, run, timeout):
     request.enable_internet = True
     request.session_timeout_seconds = timeout
     return request
+
+
+def get_version(api, owner, run, version):
+    from kagglesdk.kernels.types.kernels_api_service import ApiGetKernelRequest
+    request = ApiGetKernelRequest()
+    request.user_name = owner
+    request.kernel_slug = run
+    request.version_label = f'v{version}'
+    with api.build_kaggle_client() as client:
+        return client.kernels.kernels_api_client.get_kernel(request)
+
+
+def report_status(api, owner, run, version, cfg, read_api, console):
+    ref = f'{owner}/{run}/{version}'
+    status = read_api(lambda: api.kernels_status(ref)).status.name
+    print(run, 'version', version, 'runtime', status, file=console, flush=True)
+    record = read_api(lambda: get_version(api, owner, run, version))
+    metadata = record.metadata
+    if not metadata.is_private or not metadata.enable_gpu or record.blob.source != kernel_source(run):
+        raise ValueError('Private GPU job or reviewed code mismatch')
+    print('Private GPU request PASS, T4 metadata', metadata.machine_shape == 'NvidiaTeslaT4',
+          'script SHA-256', hashlib.sha256(record.blob.source.encode()).hexdigest(), file=console, flush=True)
+    target = ROOT / 'models/cp09' / run
+    if status == 'COMPLETE' and target.is_dir():
+        receipt = ROOT / '.cache/cp09/submissions' / run / 'accepted.json'
+        if load_json(receipt) != dict(run=run, version=version):
+            raise ValueError('Unexpected run version')
+        verify_output(target, run, cfg)
+        print('GPU availability PASS, verified CUDA smoke test and artifacts', file=console, flush=True)
+    else:
+        print('GPU availability NOT_VERIFIABLE until CUDA evidence is collected', file=console, flush=True)
 
 
 def verify_output(stage, run, cfg):
@@ -160,8 +192,11 @@ def dispatch(api, args, remaining, read_api, console):
             raise RuntimeError('Job submission rejected')
         version = result.version_number
         save_json(receipt / 'accepted.json', dict(run=run, version=version))
-    elif len(args) == 3 and args[0] == 'collect' and RUN_ID.fullmatch(args[1]) and args[2].isdigit():
+    elif (len(args) == 3 and args[0] in ('status', 'collect') and RUN_ID.fullmatch(args[1])
+          and args[2].isdigit() and int(args[2]) > 0):
         run, version = args[1], int(args[2])
+        if args[0] == 'status':
+            return report_status(api, owner, run, version, cfg, read_api, console)
     else:
         raise ValueError('Unexpected action')
     print('Monitoring', run, 'version', version, file=console, flush=True)
