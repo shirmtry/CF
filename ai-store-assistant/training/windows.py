@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -45,7 +46,7 @@ def verify_data(data):
     return ref
 
 
-def integration(weights, out, cfg):
+def integration(weights, out, cfg, *, detector=None):
     from store_assistant.config import Settings
     from store_assistant.detection import UltralyticsYoloDetector
     from store_assistant.domain import Zone
@@ -66,8 +67,13 @@ def integration(weights, out, cfg):
     clip = CACHE / 'nvidia' / name
     check(clip, load_json(ROOT / 'configs/cp09-sources.json')['files'][name])
     source = OpenCVFrameSource(str(clip), reconnect_attempts=0, max_frames=12)
-    runner = SharedPipeline(settings, db, UltralyticsYoloDetector(settings=settings))
+    if detector is None:
+        detector = UltralyticsYoloDetector(settings=settings)
+    runner = SharedPipeline(settings, db, detector)
+    runner.record_frame_timings = True
+    start = time.perf_counter()
     r = runner.run_source(source, 'sim', 'cam', auto_pos_audit=True, source_label='synthetic-NVIDIA-041')
+    wall_seconds = time.perf_counter() - start
     events = r.metrics['events_by_type']
     evidence = db.list_evidence(run_id=r.run_id)
     if (r.status != 'completed' or r.errors or r.frames_processed != 12 or r.metrics['tracker'] != 'bytetrack'
@@ -79,6 +85,8 @@ def integration(weights, out, cfg):
         if info.metadata['data_mode'] != 'SIMULATION' or hashlib.sha256(raw).hexdigest() != record.sha256:
             raise ValueError('Evidence metadata or integrity failure')
     return dict(source=name, frames=r.frames_processed, detections=r.detections, tracks=r.tracks, tracker='bytetrack',
+                detector=r.metrics['detector'], frame_ms_p50=r.metrics['frame_ms_p50'],
+                frame_ms_p95=r.metrics['frame_ms_p95'], wall_seconds=round(wall_seconds, 4),
                 events=events, verified_snapshots=len(evidence), simulated_pos_findings=r.findings_count)
 
 

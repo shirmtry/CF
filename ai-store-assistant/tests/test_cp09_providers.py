@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from training.metrics import confusion, person_matches
-from training.providers import provider_proof
+from training.providers import ValidationDetector, provider_proof
 from training.sources import ROOT, load_json
 
 
@@ -27,6 +27,24 @@ def test_one_person_cannot_match_twice_and_background_is_counted(tmp_path):
         confusion(2, 1, 1)
 
 
+def test_simulation_detector_scales_to_video_and_rejects_invalid_output():
+    boxes = np.array([[0., 10., 1920., 1080., .8, 0.]])
+    def decode(raw, quality, shape):
+        assert not quality and shape == (1080, 1920)
+        return boxes
+    detector = ValidationDetector('example', lambda _: boxes, decode)
+    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    result, = detector.detect(frame)
+    assert result.class_id == 0 and result.bbox.x2 == 1920 and result.confidence == .8
+    with pytest.raises(ValueError, match='validation frame'):
+        detector.detect(frame[:540])
+    for index, value in [(5, 1), (2, 1921), (4, float('nan'))]:
+        boxes[0, index] = value
+        with pytest.raises(ValueError):
+            detector.detect(frame)
+        boxes[0, index] = (0, 10, 1920, 1080, .8, 0)[index]
+
+
 def test_provider_claim_requires_actual_graph_execution():
     name = 'DmlExecutionProvider'
     dml = dict(cat='Node', args=dict(provider=name))
@@ -35,6 +53,24 @@ def test_provider_claim_requires_actual_graph_execution():
     for trace in ([], [cpu], [dml, cpu], [dict(cat='Session', args=dict(provider=name))]):
         with pytest.raises(ValueError):
             provider_proof(trace, name)
+
+
+def test_windows_validation_pipeline_uses_both_verified_sessions():
+    reports = ROOT / 'reports/cp09'
+    baseline = load_json(reports / 'win-f9a1-wide/windows.json')
+    rows = load_json(reports / 'windows-pipeline-g.json')['baseline']
+    assert len(rows) == 2 and {x['provider'] for x in rows} == {'CPUExecutionProvider', 'DmlExecutionProvider'}
+    for row in rows:
+        assert row['sha256'] == baseline['onnx']['sha256']
+        assert row['samples_sha256'] == baseline['samples_sha256']
+        assert row['warmup_node_counts'].keys() == {row['provider']}
+        assert row['warmup_node_counts'][row['provider']] >= row['warmup']
+        assert row['integration']['detector'] == row['provider']
+        assert row['integration']['wall_seconds'] > 0
+        for key, value in baseline['onnx']['integration'].items():
+            assert row['integration'][key] == value
+        assert row['confusion'] == baseline['onnx']['inference']['confusion']
+        assert row['validation'] == pytest.approx(baseline['onnx']['validation'], abs=1e-4)
 
 
 def test_audit_and_rebuilt_validation_agree_with_reviewed_data():

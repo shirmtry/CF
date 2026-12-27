@@ -3,15 +3,43 @@ import argparse
 from collections import Counter
 from pathlib import Path
 import sys
+import threading
 import time
 
 import cv2
 import numpy as np
 import psutil
 
+from store_assistant.detection import BaseDetector
+from store_assistant.domain import BBox, Detection
 from training.metrics import confusion, person_matches
 from training.sources import check, digest, load_json, save_json
-from training.windows import CACHE, CFG, MODELS, REPORTS, tag, verify_data
+from training.windows import CACHE, CFG, MODELS, REPORTS, integration, tag, verify_data
+
+
+class ValidationDetector(BaseDetector):
+    """Use the measured ONNX session only in the 16:9 simulation pipeline."""
+
+    def __init__(self, provider, infer, decode):
+        self.name = provider
+        self.infer = infer
+        self.decode = decode
+        self.lock = threading.Lock()
+
+    def detect(self, frame):
+        if frame.shape != (1080, 1920, 3) or frame.dtype != np.uint8:
+            raise ValueError('Expected a full-resolution validation frame')
+        with self.lock:
+            raw = self.infer(frame)
+            if not np.isfinite(raw).all():
+                raise ValueError('Invalid ONNX tensor')
+            boxes = self.decode(raw, False, frame.shape[:2])
+        if (boxes.ndim != 2 or boxes.shape[1] != 6 or not np.isfinite(boxes).all()
+                or (boxes[:, 5] != 0).any() or (boxes[:, :2] >= boxes[:, 2:4]).any()
+                or (boxes[:, :2] < 0).any() or (boxes[:, 2:4] > [1920, 1080]).any()
+                or (boxes[:, 4] < 0).any() or (boxes[:, 4] > 1).any()):
+            raise ValueError('Invalid person boxes')
+        return [Detection(BBox(*row[:4]), float(row[4])) for row in boxes]
 
 
 def provider_proof(events, provider):
@@ -64,13 +92,13 @@ def run(data, export, out, device, threads):
     cv2.setNumThreads(1)
 
     def infer(image):
-        # Identical centered letterbox for the locked 960x540 dataset.
+        # The JPEG samples and full-resolution video have the same 16:9 aspect ratio.
         frame = cv2.copyMakeBorder(cv2.resize(image, (640, 360)), 12, 12, 0, 0,
                                    cv2.BORDER_CONSTANT, value=(114, 114, 114))
         x = np.ascontiguousarray(frame[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32) / 255
         return session.run(None, {inp.name: x})[0]
 
-    def decode(raw, quality):
+    def decode(raw, quality, frame_shape=(540, 960)):
         conf, iou = ('val_conf', 'val_iou') if quality else ('conf', 'iou')
         boxes = non_max_suppression(torch.from_numpy(raw), cfg[conf], cfg[iou], classes=[0],
                                     multi_label=quality, max_det=300)[0]
@@ -79,7 +107,7 @@ def run(data, export, out, device, threads):
             boxes[:, 1:4:2] -= 12
             boxes[:, :4] *= 1.5
         else:
-            boxes[:, :4] = scale_boxes((384, 640), boxes[:, :4], (540, 960))
+            boxes[:, :4] = scale_boxes((384, 640), boxes[:, :4], frame_shape)
         return boxes.numpy()
 
     warm = cv2.imread(str(paths[0]))
@@ -117,7 +145,11 @@ def run(data, export, out, device, threads):
     values = [float(x) for x in scores.box.mean_results()]
     if len(values) != 4 or not all(0 <= x <= 1 for x in values):
         raise ValueError('Invalid metrics')
+    pipeline = integration(weights, out / 'pipeline', cfg, detector=ValidationDetector(provider, infer, decode))
+    if pipeline['detector'] != provider or session.get_providers()[0] != provider:
+        raise RuntimeError('Provider changed during integration')
     return dict(provider=provider, runtime=ort.__version__, export=export, synthetic=True, run=out.name,
+                integration=pipeline,
                 samples_sha256=audit['samples_sha256'], sha256=digest(weights), input=inp.shape,
                 profile_sha256=digest(trace), warmup_node_counts=nodes, intra_op_threads=threads,
                 frames=len(paths), warmup=cfg['warmup'], confusion=confusion(tp, detections, targets),
