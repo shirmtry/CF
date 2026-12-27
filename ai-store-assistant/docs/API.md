@@ -12,9 +12,9 @@ If `STORE_ASSISTANT_API_KEY` is set, every `/api/*` request must send:
 X-API-Key: <your-key>
 ```
 
-Missing/wrong key returns `401 {"detail": "Invalid or missing API key"}`. `/health`, `/`, `/assets/*`, `/docs` and `/webhooks/*` are not protected by the API key; each webhook uses its own authentication (`X-Telegram-Bot-Api-Secret-Token` when configured for Telegram, HMAC `X-POS-Signature` with a configured signing credential for POS).
+Production requires at least 16 characters. The server also requires a key for non-loopback binds. A missing or incorrect API key on a protected route returns `401`. The static dashboard, assets, API documentation and health status are public. Each webhook requires its own configured secret. API, webhook and health responses use `Cache-Control: private, no-store`.
 
-Error responses use FastAPI format: `{"detail": "message"}` with status `400`, `401`, `404`, `413`, `422` or `500`.
+Errors include a `detail` field. Retry only transient failures, cap attempts and honor `Retry-After`. An unconfigured webhook needs configuration before another request.
 
 ## System
 
@@ -24,16 +24,16 @@ Error responses use FastAPI format: `{"detail": "message"}` with status `400`, `
 
 ### `GET /health`
 
-Returns status, version, time, environment, mode, component status summary, `config_valid`, DB ping, table counts, YOLO availability and public settings (secrets redacted). `/health`, `/`, `/assets/*`, `/docs` and webhooks are not protected by the API key.
+Returns status, version, time, environment, mode, component statuses, `config_valid`, DB ping and YOLO availability. Health omits local paths. When an API key is configured, `stats` is empty unless the client supplies a valid `X-API-Key`. An excerpt of the public response follows.
 
 ```json
 {
   "status": "ok",
   "version": "0.1.0",
   "db": true,
-  "stats": {"stores": 1, "cameras": 1, "zones": 2, "pipeline_runs": 1, "events": 6, "evidence": 2},
-  "yolo": {"installed": true, "version": "8.4.262", "weights_path": "D:\\CF\\ai-store-assistant\\models\\yolov8n.pt", "weights_present": true},
-  "settings": {"api_key_configured": false, "telegram_configured": false, "webhook_configured": false}
+  "stats": {},
+  "yolo": {"installed": true, "version": "8.4.262", "weights_present": true},
+  "settings": {"environment": "production", "demo_allowed": false}
 }
 ```
 
@@ -46,9 +46,9 @@ Returns status, version, time, environment, mode, component status summary, `con
 | GET | `/api/cameras?store_id=` | — | List cameras (`source_uri` credentials are redacted as `<REDACTED>`) |
 | POST | `/api/cameras` | `{"camera_id": "cam-1", "store_id": "store-1", "name": "Entrance", "source_uri": "rtsp://...", "location": "front"}` | Insert or update (201); `source_uri` scheme/host/port validated |
 | GET | `/api/cameras/{camera_id}/status` | — | Camera configuration status without connecting (`LIVE` / `NOT_CONFIGURED` / `NOT_VERIFIABLE` / `ERROR`) |
-| POST | `/api/cameras/{camera_id}/probe` | `{"allow_live": false, "timeout_seconds": 5}` | Validates status; connects to the camera **only** when `allow_live=true`; URI credentials are never returned |
+| POST | `/api/cameras/{camera_id}/probe` | `{"allow_live": false, "timeout_seconds": 5}` | Only JSON `true` permits a connection. Omit or set `false` for a check without connecting. Other types return `422`. |
 
-Zones and pipeline runs auto-create stores/cameras if missing. IDs are validated as 1–64 chars of letters, digits, `.`, `_`, `-`; zone colors must be `#RRGGBB`; request bodies are capped by `STORE_ASSISTANT_MAX_REQUEST_BYTES` (413).
+Zones and pipeline runs can create missing stores and cameras. Store, camera and zone creation routes validate IDs as 1–64 characters starting with a letter or digit and then letters, digits, `.`, `_` or `-`. Zone colors must be `#RRGGBB`. A declared `Content-Length` above `STORE_ASSISTANT_MAX_REQUEST_BYTES` returns `413`. Enforce a streaming size limit at the HTTP ingress as well.
 
 ## Zones (Zone Editor)
 
@@ -211,7 +211,7 @@ Body:
 }
 ```
 
-- Relative `video_path` resolves under `data/videos`; absolute paths must be inside the data directory or on the same drive as the workspace (D:), with extension `.mp4/.avi/.mov/.mkv/.webm/.m4v`.
+- Relative `video_path` starts under `data/videos`. Both absolute and relative paths must stay inside the configured data directory and use `.mp4/.avi/.mov/.mkv/.webm/.m4v`.
 - `wait=true` runs synchronously and returns `{"job": null, "result": {...}}`.
 - `wait=false` returns `202 {"job": {"job_id", "status": "queued", ...}}`.
 
@@ -239,7 +239,7 @@ Body: `{"store_id": "store-1", "camera_id": "cam-1", "frames": 40, "fps": 10, "c
 
 ### `POST /webhooks/telegram`
 
-If `STORE_ASSISTANT_TELEGRAM_WEBHOOK_SECRET` is set, require header `X-Telegram-Bot-Api-Secret-Token: <secret>`.
+The endpoint returns `503` until `STORE_ASSISTANT_TELEGRAM_WEBHOOK_SECRET` is set. It requires the matching `X-Telegram-Bot-Api-Secret-Token` header (`401` otherwise). When `STORE_ASSISTANT_TELEGRAM_CHAT_ID` is configured, a missing or different chat ID returns `403` before any command runs. Use a numeric chat ID, including the minus sign for groups where applicable.
 
 Accepts a standard Telegram update with `message.text` and `message.chat.id`. Commands:
 

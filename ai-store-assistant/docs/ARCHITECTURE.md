@@ -165,10 +165,10 @@ Telegram and webhook notifiers never put tokens/URLs/secrets in error strings; t
 ## 9. API, jobs, dashboard
 
 - `create_app(settings, db, pipeline_factory, job_manager, bind_host, bind_port)` supports dependency injection for tests. Startup runs configuration validation for the selected environment (`STORE_ASSISTANT_ENV` = `demo|development|production`); production and non-loopback binds refuse to start with configuration errors.
-- Optional API key (`STORE_ASSISTANT_API_KEY`) enforced on `/api/*`; `/health`, `/`, `/assets/*`, `/webhooks/*` remain reachable (webhooks use their own signature/secret headers). Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) and max request size limits are applied to every response/request.
+- Production and non-loopback binds require an API key for `/api/*`. Health stays public with local paths omitted and store counts gated by the configured key. Webhooks require independent secrets. Middleware checks declared content length and sets security headers. API, health and webhook responses are marked private with caching disabled.
 - `POST /api/pipeline/run`: validates video path (must resolve inside the project data directory, supported extension), runs synchronously with `wait=true` or submits to `PipelineJobManager` (persistent SQLite job state, bounded concurrency/pending queue, restart recovery).
 - Dashboard is static; it loads all panels via fetch, renders a readiness panel with component statuses, environment/mode badges, run/evidence provenance badges (`SIMULATION`/`LIVE`/`RECORDED`), and a canvas zone editor with normalized coordinates.
-- Telegram webhook validates `X-Telegram-Bot-Api-Secret-Token` when configured, handles `/status`, `/summary`, `/alerts`, `/ack`, `/zones`, `/help`, and replies through Telegram when a bot token is configured.
+- The Telegram webhook stays disabled until configured. It checks `X-Telegram-Bot-Api-Secret-Token` and any configured chat ID before running `/status`, `/summary`, `/alerts`, `/ack`, `/zones` or `/help`. A configured bot token enables replies through Telegram.
 
 ## 10. Demo and benchmark modes
 

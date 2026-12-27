@@ -1,6 +1,58 @@
 # Test Results — AI Store Assistant
 
-Ngày chạy cuối: 2026-12-27 (UTC) · Lệnh: `.\.venv\Scripts\python.exe -m pytest -q` · Kết quả: **82 passed** (0 failed, 0 skipped trong môi trường hiện tại).
+## CP08-F · Windows 27/12/2026
+
+**136 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 249,42 giây trên Windows `win32`, Python 3.11.9 và pytest 9.2.0. Đối chiếu từng báo cáo JUnit với số tên test PASS duy nhất trong log. Cả 20 tệp `test_*.py` đều đã chạy. Không sửa bài E2E có sẵn hoặc 82 test nền.
+
+| Lần chạy | PASS | FAIL / lỗi / bỏ qua | Thời gian pytest | Log cục bộ |
+|---|---:|---:|---:|---|
+| CP08-E hiệu năng, tích hợp, pipeline, evidence, camera | 30 | 0 / 0 / 0 | 59,77 s | `cp08-e.txt` |
+| CP08-F Windows E2E độc lập | 1 | 0 / 0 / 0 | 22,74 s | `cp08-f-e2e.txt` |
+| CP08-F quyền riêng tư, readiness, API, POS webhook, jobs, camera, alerts, retry | 66 | 0 / 0 / 0 | 100,25 s | `cp08-f-review.txt` |
+| Toàn bộ regression | 136 | 0 / 0 / 0 | 249,42 s | `cp08-f-regression.txt` |
+
+Các nhóm chạy riêng cũng nằm trong regression. Tổng số test duy nhất là 136. Mốc 131 trong bản README đang dở gồm 82 test nền và 49 test CP08. Lần xác minh này bổ sung 5 test quyền riêng tư.
+
+| Phần bổ sung so với CP07 | Số test PASS |
+|---|---:|
+| `test_cp08_readiness.py` | 10 |
+| `test_cp08_ops.py` | 5 |
+| `test_cp08_jobs.py` | 7 |
+| `test_cp08_camera.py` | 11 |
+| `test_cp08_pos_webhook.py` | 8 |
+| `test_cp08_perf.py` | 7 |
+| `test_cp08_windows_e2e.py` | 1 |
+| `test_cp08_privacy.py` | 5 |
+| **Tổng CP08** | **54** |
+
+### Dữ liệu kiểm chứng
+
+- `test_windows_native_serve_health_demo_shutdown_and_stale_pid_recovery` chạy server thật qua HTTP trên `127.0.0.1`, kiểm tra dashboard, readiness, demo 20 frame, ảnh JPEG và danh sách job. Sau khi dừng đột ngột, tiến trình mới đọc lại được dữ liệu run và evidence trong cùng SQLite. Đây là kiểm tra HTTP và nội dung trang. Chưa tự động hóa thao tác trên trình duyệt.
+- `test_real_yolo_model_runs_on_blank_frame` và `test_real_yolo_pipeline_on_sample_video` đều PASS. Video thử nghiệm lặp ảnh mẫu thành ba frame và kiểm tra detection, track cùng evidence. Các bài camera trực tiếp dùng mock.
+- Kiểm tra riêng trên loopback ở chế độ production xác nhận quyền API, chặn demo, webhook Telegram chưa cấu hình, giao dịch POS mô phỏng có chữ ký và replay. Xem [báo cáo quyền riêng tư](security-privacy-review.md). Không tính lần kiểm tra riêng này vào 136 test.
+- Log và JUnit cùng tên trong `.cache/cp08-20261227-2021/`. SHA-256 của `cp08-f-regression.txt` là `57406054ae392fdc9376de5029c6963cfd1aa4ed92d542fd020f1dee12b876fd`. SHA-256 của `cp08-f-regression.xml` là `eb3757ee40ef079daf034c982887620cdea016301e83d5f71093a93727634507`.
+- Các ngưỡng hiệu năng được đánh giá riêng trong [báo cáo CP08-E](benchmark-results.md#cp08-e-windows-verification). Có lần YOLO CPU vượt 50 ms p95 và có lần pipeline mô phỏng dưới 15 FPS.
+
+### Chạy lại toàn bộ test trên Windows
+
+```powershell
+. D:\CF\tools\env.ps1
+Set-Location -LiteralPath D:\CF\ai-store-assistant
+$run = Join-Path $PWD ('.cache\cp08-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $run | Out-Null
+$env:STORE_ASSISTANT_ENV = 'development'
+$env:STORE_ASSISTANT_DATA_DIR = Join-Path $run 'data'
+$env:STORE_ASSISTANT_LOG_DIR = Join-Path $run 'logs'
+$env:STORE_ASSISTANT_CONFIG_DIR = Join-Path $run 'config'
+$env:STORE_ASSISTANT_YOLO_DEVICE = 'cpu'
+.\.venv\Scripts\python.exe -m pytest -o addopts= -o "cache_dir=$run\pytest-cache" --basetemp "$run\temp" --junitxml "$run\regression.xml" -v --tb=short
+```
+
+Dùng thư mục trống mới mỗi lần vì pytest quản lý nội dung `--basetemp`. Giữ thông tin xác thực thật ngoài môi trường test. Cần có `models/yolov8n.pt` và `.cache/samples/bus.jpg` để chạy đủ các test YOLO.
+
+## Lịch sử CP06
+
+Ngày 27/12/2026, lệnh `.\.venv\Scripts\python.exe -m pytest -q` đạt **82 passed** ở CP06.
 
 ## Tổng hợp theo file
 

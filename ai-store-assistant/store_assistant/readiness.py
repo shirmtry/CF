@@ -354,7 +354,7 @@ def _telegram_webhook_check(settings: Settings) -> tuple[dict[str, Any], list[di
     warnings: list[dict[str, str]] = []
     secret = settings.telegram_webhook_secret or ""
     if not secret:
-        message = "incoming Telegram webhook authentication is not configured"
+        message = "incoming Telegram webhook disabled until a webhook secret is configured"
         if settings.is_production and settings.telegram_bot_token:
             errors.append(_issue("telegram_webhook", "webhook_secret_missing", message))
             status = STATUS_ERROR

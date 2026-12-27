@@ -14,9 +14,11 @@ _TOKEN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"bot\d{5,}:[A-Za-z0-9_-]{10,}"), "bot<REDACTED>"),
     # Credentials embedded in URLs (rtsp://user:pass@host, https://user:pass@host).
     (
-        re.compile(r"(?i)\b(rtsp|rtsps|rtmp|rtmps|http|https|udp|tcp)://([^/\s:@]+):([^/\s@]+)@"),
+        re.compile(r"(?i)\b(rtsps?|rtmps?|https?|udp|tcp)://[^/\s?#]+@"),
         r"\1://<REDACTED>@",
     ),
+    # Keep the endpoint, drop vendor-specific query values and fragments.
+    (re.compile(r"(?i)(\b(?:rtsps?|rtmps?|https?|udp|tcp)://[^\s?#]+)[?#]\S*"), r"\1"),
     # Authorization: Bearer <token>
     (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer <REDACTED>"),
     # key=value / key: value / "key": "value" style credentials.
@@ -54,6 +56,12 @@ class SanitizingFilter(logging.Filter):
         return True
 
 
+class _SanitizingFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        # Exception tracebacks are appended after the message filters run.
+        return sanitize_text(super().format(record))
+
+
 def configure_logging(
     settings: Settings,
     *,
@@ -81,7 +89,7 @@ def configure_logging(
             except Exception:
                 pass
 
-    formatter = logging.Formatter(_LOG_FORMAT)
+    formatter = _SanitizingFormatter(_LOG_FORMAT)
     file_handler = RotatingFileHandler(
         log_path,
         maxBytes=max(1024, int(settings.log_max_bytes)),
@@ -90,14 +98,12 @@ def configure_logging(
         delay=False,
     )
     file_handler.setFormatter(formatter)
-    file_handler.addFilter(SanitizingFilter())
     file_handler._store_assistant_handler = True  # type: ignore[attr-defined]
     logger.addHandler(file_handler)
 
     if stream:
         stream_handler = logging.StreamHandler()
         stream_handler.setFormatter(formatter)
-        stream_handler.addFilter(SanitizingFilter())
         stream_handler._store_assistant_handler = True  # type: ignore[attr-defined]
         logger.addHandler(stream_handler)
 

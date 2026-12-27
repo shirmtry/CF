@@ -19,7 +19,7 @@ from store_assistant import __version__
 from store_assistant.alerts.notifier import AlertDispatcher, TelegramNotifier
 from store_assistant.analytics.service import AnalyticsService
 from store_assistant.cameras import camera_items, probe_camera, redact_uri, validate_camera_uri
-from store_assistant.config import Settings
+from store_assistant.config import Settings, is_within_workspace
 from store_assistant.demo import run_demo
 from store_assistant.detection.yolo import UltralyticsYoloDetector
 from store_assistant.domain import Zone, iso, new_id, parse_datetime, utcnow
@@ -74,6 +74,10 @@ api_router = APIRouter(prefix="/api")
 webhook_router = APIRouter(prefix="/webhooks")
 
 
+def _header_matches(provided: str | None, expected: str) -> bool:
+    return bool(provided) and hmac.compare_digest(provided.encode(), expected.encode())
+
+
 def require_api_key(
     request: Request,
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
@@ -81,7 +85,7 @@ def require_api_key(
     expected = request.app.state.settings.api_key
     if not expected:
         return
-    if not x_api_key or not hmac.compare_digest(str(x_api_key), str(expected)):
+    if not _header_matches(x_api_key, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing API key",
@@ -115,6 +119,9 @@ def _resolve_video_path(settings: Settings, raw: str) -> Path:
     candidate = Path(raw)
     if not candidate.is_absolute():
         candidate = settings.videos_dir / candidate
+    # Reject other drives lexically before resolving any filesystem links.
+    if not is_within_workspace(candidate, settings.data_dir):
+        raise HTTPException(status_code=400, detail="video_path must be inside the project data directory")
     resolved = candidate.resolve()
     data_root = settings.data_dir.resolve()
     try:
@@ -198,7 +205,9 @@ def camera_probe(request: Request, camera_id: str, payload: dict[str, Any] | Non
     if camera is None:
         raise HTTPException(status_code=404, detail="Camera not found")
     payload = payload or {}
-    allow_live = bool(payload.get("allow_live", False))
+    allow_live = payload.get("allow_live", False)
+    if not isinstance(allow_live, bool):
+        raise HTTPException(status_code=422, detail="allow_live must be a JSON boolean")
     timeout = payload.get("timeout_seconds", settings.camera_open_timeout_seconds)
     try:
         timeout = float(timeout)
@@ -791,10 +800,11 @@ def handle_telegram_text(text: str, db: Database, settings: Settings) -> str:
 @webhook_router.post("/telegram")
 async def telegram_webhook(request: Request) -> dict[str, Any]:
     settings, db = _state(request)
-    if settings.telegram_webhook_secret:
-        provided = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-        if not hmac.compare_digest(provided, settings.telegram_webhook_secret):
-            raise HTTPException(status_code=401, detail="Invalid webhook secret")
+    if not settings.telegram_webhook_secret:
+        raise HTTPException(status_code=503, detail="Telegram webhook is not configured")
+    provided = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
+    if not _header_matches(provided, settings.telegram_webhook_secret):
+        raise HTTPException(status_code=401, detail="Invalid webhook secret")
     try:
         update = await request.json()
     except Exception as exc:
@@ -806,6 +816,8 @@ async def telegram_webhook(request: Request) -> dict[str, Any]:
         message = {}
     text = str(message.get("text") or "")
     chat_id = (message.get("chat") or {}).get("id") if isinstance(message.get("chat"), dict) else None
+    if settings.telegram_chat_id and str(chat_id) != settings.telegram_chat_id.strip():
+        raise HTTPException(status_code=403, detail="Telegram chat is not authorized")
     reply = handle_telegram_text(text, db, settings)
     delivery = None
     if settings.telegram_bot_token and chat_id is not None:
@@ -921,14 +933,16 @@ def create_app(
     @app.middleware("http")
     async def security_and_limits(request: Request, call_next):
         content_length = request.headers.get("content-length")
-        if content_length:
-            try:
-                too_big = int(content_length) > int(settings.max_request_bytes)
-            except ValueError:
-                too_big = False
-            if too_big:
-                return JSONResponse(status_code=413, content={"detail": "Request body too large"})
-        response = await call_next(request)
+        try:
+            too_big = int(content_length or 0) > int(settings.max_request_bytes)
+        except ValueError:
+            too_big = False
+        if too_big:
+            response = JSONResponse(status_code=413, content={"detail": "Request body too large"})
+        else:
+            response = await call_next(request)
+        if request.url.path.startswith(("/api/", "/webhooks/")) or request.url.path == "/health":
+            response.headers["Cache-Control"] = "private, no-store"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -967,18 +981,21 @@ def create_app(
             host=app.state.bind_host,
             port=app.state.bind_port,
         )
+        # Status stays public. Only clients with API access may see store activity.
+        include_stats = not settings_.api_key or _header_matches(request.headers.get("X-API-Key"), settings_.api_key)
+        db_ok = db_.ping()
         return {
-            "status": "ok" if db_.ping() else "degraded",
+            "status": "ok" if db_ok else "degraded",
             "version": __version__,
             "time": iso(utcnow()),
             "environment": settings_.environment,
             "mode": live_report["mode"],
             "components": readiness_summary(live_report),
             "config_valid": live_report["valid"],
-            "db": db_.ping(),
-            "stats": db_.stats(),
-            "yolo": app.state.yolo_info,
-            "settings": settings_.public_dict(),
+            "db": db_ok,
+            "stats": db_.stats() if include_stats else {},
+            "yolo": {k: app.state.yolo_info[k] for k in ("installed", "version", "weights_present")},
+            "settings": {"environment": settings_.environment, "demo_allowed": settings_.demo_allowed},
         }
 
     if DASHBOARD_DIR.is_dir():

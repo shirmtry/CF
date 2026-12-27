@@ -11,11 +11,13 @@ from typing import Any
 
 from store_assistant.alerts.notifier import AlertDispatcher
 from store_assistant.analytics.engine import AnalyticsEngine
+from store_assistant.cameras import redact_uri, validate_camera_uri
 from store_assistant.config import Settings
 from store_assistant.detection.base import BaseDetector
 from store_assistant.domain import Alert, AuditFinding, Event, PipelineResult, TrackedObject, iso, new_id, utcnow
 from store_assistant.evidence.manager import EvidenceError, EvidenceManager
 from store_assistant.ingestion.frame_source import FrameSource, OpenCVFrameSource, QueuedFrameSource
+from store_assistant.logging_setup import sanitize_text
 from store_assistant.pos.audit import PosAuditor
 from store_assistant.pos.service import PosService
 from store_assistant.statuses import source_data_mode
@@ -102,7 +104,7 @@ class SharedPipeline:
                 },
             )
         except EvidenceError as exc:
-            errors.append(f"EvidenceError: {exc}")
+            errors.append(sanitize_text(f"EvidenceError: {exc}"))
             return
         counts[track_id] = counts.get(track_id, 0) + 1
         evidence_by_track[track_id] = record.evidence_id
@@ -203,6 +205,8 @@ class SharedPipeline:
         zones = self.db.list_zones(store_id=store_id, camera_id=camera_id)
         run_id = new_id("run")
         source_label_value = source_label or getattr(source, "source_name", "source")
+        if "://" in source_label_value:
+            source_label_value = redact_uri(source_label_value)
         self._data_mode = source_data_mode(source_label_value)
         result = PipelineResult(
             run_id=run_id,
@@ -299,7 +303,7 @@ class SharedPipeline:
                 if result.frames_processed % 50 == 0:
                     self.db.upsert_run(result)
         except Exception as exc:
-            result.errors.append(f"{type(exc).__name__}: {exc}")
+            result.errors.append(sanitize_text(f"{type(exc).__name__}: {exc}"))
             result.status = "failed"
         finally:
             if analytics is not None:
@@ -313,14 +317,14 @@ class SharedPipeline:
                     result.tracks = len(sessions)
                     result.metrics.update(analytics.summary())
                 except Exception as exc:
-                    result.errors.append(f"FinalizeError: {type(exc).__name__}: {exc}")
+                    result.errors.append(sanitize_text(f"FinalizeError: {type(exc).__name__}: {exc}"))
                     if result.status == "running":
                         result.status = "failed"
             if opened:
                 try:
                     source.close()
                 except Exception as exc:
-                    result.errors.append(f"CloseError: {type(exc).__name__}: {exc}")
+                    result.errors.append(sanitize_text(f"CloseError: {type(exc).__name__}: {exc}"))
             ingestion_stats = None
             stats_fn = getattr(source, "stats_dict", None)
             if callable(stats_fn):
@@ -428,13 +432,11 @@ class SharedPipeline:
         explicitly. The source URI is validated first and credentials are
         redacted from the stored source label and error messages.
         """
-        from store_assistant.cameras import redact_uri, validate_camera_uri
-
         uri_text = str(source_uri)
         valid, reason = validate_camera_uri(uri_text)
         if not valid:
             raise ValueError(f"Invalid camera source: {reason}")
-        if not allow_live:
+        if allow_live is not True:
             raise PermissionError("Live camera connection requires explicit allow_live=True")
         source_value: int | str = int(uri_text) if uri_text.strip().isdigit() else uri_text
         inner = OpenCVFrameSource(

@@ -92,7 +92,7 @@ When `STORE_ASSISTANT_API_KEY` is set, pass it to `/api/readiness` via `X-API-Ke
 
 - Application log: `logs\store_assistant.log` (rotating: default 5 MB × 3 backups; `STORE_ASSISTANT_LOG_MAX_BYTES`, `STORE_ASSISTANT_LOG_BACKUP_COUNT`, `STORE_ASSISTANT_LOG_LEVEL`).
 - Background start stdout/stderr: `logs\server.stdout.log`, `logs\server.stderr.log`.
-- Log lines pass through a sanitizer that redacts Telegram bot tokens, URL credentials (`rtsp://user:pass@host`), `Bearer` tokens and `key=value`/`"key": "value"` credential patterns. Secrets are never written by the application.
+- The application formatter redacts common credential patterns from messages and tracebacks, including Telegram bot tokens, URL user information, query strings and bearer tokens. Treat server stdout, stderr and third-party diagnostics as sensitive. Keep credentials out of filenames, URL paths, command history and free text.
 - Unhandled API errors are logged sanitized and returned as `500 {"detail": "Internal server error"}`; SQLite lock/busy errors return `503` with `Retry-After: 2`.
 - Job errors and pipeline `errors[]` are persisted in SQLite with the job/run status.
 
@@ -111,6 +111,7 @@ When `STORE_ASSISTANT_API_KEY` is set, pass it to `/api/readiness` via `X-API-Ke
 - Backups include `sha256`, `size_bytes` and `PRAGMA integrity_check` result. Existing destinations are not overwritten without `-Force`.
 - Restore refuses when a live `logs\server.pid` exists, validates the backup file, then restores via the SQLite backup API and re-runs schema initialization (so older backups gain new tables).
 - Backup/restore paths must stay inside `D:\CF`.
+- The database and backups contain configured camera URIs, POS data, event history and evidence references. Restrict access to authorized operators and use protected storage. The backup API copies SQLite only. Keep any required media separately and verify a restore in an isolated data directory before replacing operational data.
 
 ## 7. Evidence retention and deletion
 
@@ -120,8 +121,8 @@ When `STORE_ASSISTANT_API_KEY` is set, pass it to `/api/readiness` via `X-API-Ke
   .\.venv\Scripts\python.exe -m store_assistant cleanup-evidence --retention-days 30
   # or POST /api/evidence/cleanup?retention_days=30 (API key protected)
   ```
-- Logs rotate automatically; set `STORE_ASSISTANT_LOG_BACKUP_COUNT=0` to keep only the current file if local policy requires fewer retained copies.
-- Data is never uploaded automatically. Outbound traffic only happens when Telegram bot credentials or an outbound webhook URL are configured and an alert fires.
+- Keep a positive `STORE_ASSISTANT_LOG_BACKUP_COUNT` for size-based rotation. A zero count disables rollover of the file.
+- Evidence cleanup runs on request. Manage source video, SQLite history, exports, logs and backup retention separately. Telegram messages and outbound alert JSON can contain business data. Review recipients and the [privacy checklist](../reports/security-privacy-review.md) before enabling delivery.
 
 ## 8. Troubleshooting
 
@@ -135,12 +136,23 @@ When `STORE_ASSISTANT_API_KEY` is set, pass it to `/api/readiness` via `X-API-Ke
 | CUDA requested but unavailable | `STORE_ASSISTANT_YOLO_DEVICE=cpu` (torch is CPU-only here; readiness reports `yolo.cuda_unavailable`). |
 | Camera shows `NOT_VERIFIABLE` | URL format is valid but no probe was run. Use `POST /api/cameras/{id}/probe` with `{"allow_live": true}` only when a live connection is authorised. |
 | POS webhook returns `503` "not configured" | Set `STORE_ASSISTANT_POS_WEBHOOK_SECRET` and restart; readiness component `pos_webhook` should become `LIVE`. |
+| Telegram webhook returns `503`, `401` or `403` | Check that a webhook secret is configured, the secret header matches and the update comes from the selected chat. Stop automatic retries while configuration is incomplete. |
 | API returns `401` | Send `X-API-Key` matching `STORE_ASSISTANT_API_KEY`. |
 | API returns `503` with `Retry-After` | SQLite busy/locked; retry after the indicated delay. POS webhook retries are safe when using `Idempotency-Key`. |
 | Jobs show `failed` after a crash/restart | Expected: jobs left `running` are marked failed with an interruption error and are not re-run automatically to avoid duplicate work; resubmit if needed. |
 | Log rotation | Files `store_assistant.log`, `.log.1`, `.log.2`, `.log.3`; old backups deleted by the rotating handler. |
 
 ## 9. Windows-native end-to-end verification
+
+The automated loopback check uses a temporary database and a fresh port. It starts the server twice, checks the dashboard, readiness, demo and evidence, then confirms that the second process reads the first run. It leaves the operational database alone.
+
+```powershell
+. D:\CF\tools\env.ps1
+Set-Location -LiteralPath D:\CF\ai-store-assistant
+.\.venv\Scripts\python.exe -m pytest -o addopts= -v tests/test_cp08_windows_e2e.py
+```
+
+For a separate operator check on a configured installation, the scripts below use the normal project database and logs.
 
 ```powershell
 . D:\CF\tools\env.ps1

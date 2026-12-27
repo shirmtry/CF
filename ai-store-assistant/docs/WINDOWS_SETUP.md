@@ -146,7 +146,7 @@ Live server check performed:
 
 ## 7. Configuration and secrets
 
-- Copy `.env.example` to `.env` (ignored by Git) for optional keys: API key, Telegram token/chat/secret, generic webhook URL/secret.
+- For a new setup, populate a private `.env` from `.env.example`. Preserve any existing file. Configure the API key, Telegram token/chat/secret, outbound webhook URL/signing secret and inbound POS secret as needed. Production requires an API key of at least 16 characters. Each inbound webhook stays disabled until its own secret is configured.
 - `Settings.from_env()` loads the project `.env` once without overriding existing environment variables.
 - Never commit real tokens or keys; `.env*` is ignored except `.env.example`.
 

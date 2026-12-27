@@ -39,10 +39,11 @@ def redact_uri(uri: object) -> str:
             netloc = f"<REDACTED>@{host}"
         else:
             netloc = parts.netloc
-        rebuilt = urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+        # Camera vendors use arbitrary names for signed query parameters.
+        rebuilt = urlunsplit((parts.scheme, netloc, parts.path, "", ""))
         return sanitize_text(rebuilt, max_length=300)
     except ValueError:
-        return sanitize_text(text, max_length=300)
+        return "<REDACTED>"
 
 
 def validate_camera_uri(uri: object) -> tuple[bool, str]:
@@ -113,7 +114,7 @@ def probe_camera(
         return {"status": STATUS_NOT_CONFIGURED, "uri": "", "detail": "camera source_uri is not configured"}
     if not valid:
         return {"status": STATUS_ERROR, "uri": redacted, "detail": sanitize_text(reason)}
-    if not allow_live:
+    if allow_live is not True:
         return {
             "status": STATUS_NOT_VERIFIABLE,
             "uri": redacted,
@@ -189,7 +190,7 @@ def camera_items(
         elif not valid:
             item["status"] = STATUS_ERROR
             item["detail"] = reason
-        elif not probe or not allow_live:
+        elif probe is not True or allow_live is not True:
             item["status"] = STATUS_NOT_VERIFIABLE
             item["detail"] = (
                 "source_uri is valid; live connection was not attempted "

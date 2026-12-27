@@ -2,7 +2,7 @@
 
 This document explains how to connect real store systems and what can be verified without real devices/credentials.
 
-> Nothing in this project connects to a real camera, sends Telegram messages, calls an outbound webhook, or receives POS data unless the relevant configuration is set and (for cameras) an explicit probe/run permission is given. No store data is uploaded automatically.
+> Enable integrations only with the store owner's approval. Configured notifiers can transmit alert details and Telegram command replies, including store metrics. Keep them disabled when working with fixtures. See the [privacy review](../reports/security-privacy-review.md).
 
 ## 0. Status vocabulary
 
@@ -41,8 +41,8 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/cameras -ContentTy
 ```
 
 - `source_uri` is validated (scheme must be `rtsp/rtsps/rtmp/http/https` with host + valid port, or numeric webcam index 0–64).
-- Credentials are stored locally in SQLite (needed to connect) but **redacted** in API responses (`rtsp://<REDACTED>@host:554/...`), logs and errors.
-- Format validation does **not** connect to the camera. Readiness reports `NOT_VERIFIABLE` until an explicit probe succeeds.
+- SQLite and its backups contain the full camera URI. Restrict file permissions. The camera response and run label mask user information and omit query strings and fragments. Do not embed credentials in URL paths or shell history.
+- A format check does not connect. The status and readiness endpoints return `NOT_VERIFIABLE` for a valid unprobed URI. A successful explicit probe reports `LIVE` for that request. Use the JSON boolean `true` for `allow_live`. Other types return `422`.
 
 ### Explicit probe (connect only with permission)
 
@@ -101,7 +101,7 @@ See `docs/API.md` section "POS webhook" for the full contract. Summary:
 - Authentication: `X-POS-Signature: sha256=<hex hmac_sha256(secret, raw_body)>`; missing/invalid → `401`.
 - Idempotency: optional `Idempotency-Key` header. Same key + same body → cached response with `idempotent_replay: true`; same key + different body → `409`. Transaction IDs are also deduplicated/upserted by content hash (`unchanged` / `updated` / `inserted`).
 - Timestamps: ISO-8601 with offset is normalized to UTC; naive timestamps are treated as UTC; future timestamps beyond `STORE_ASSISTANT_POS_CLOCK_TOLERANCE_SECONDS` produce a warning.
-- Errors: invalid payload → `422` with per-transaction errors; payload too large → `413`; JSON error → `400`; SQLite busy → `503` with `Retry-After: 2` (safe to retry with the same idempotency key).
+- Invalid JSON or a wholly invalid payload returns `422`. Check `errors[]` on partial imports. Oversize payloads return `413`. For SQLite busy (`503` with `Retry-After: 2`), use a bounded retry with the same body and idempotency key.
 - Audit: `POST /api/pos/audit` / CLI `audit-pos` correlates checkout-zone visits with completed transactions within `±window_seconds` (default 120 s). Responses include a `verifiability` block:
   - `VERIFIABLE` — checkout zone, camera tracks/events and POS data exist for the store; misses produce `checkout_without_transaction` / `transaction_without_customer` findings.
   - `NOT_VERIFIABLE` — no POS data has been received for the store, or no checkout zone/tracks exist. Findings are annotated with `metadata.verifiability = "NOT_VERIFIABLE"` and remain **observational only**.
@@ -116,7 +116,7 @@ Outbound alerts:
 
 Incoming bot webhook (`POST /webhooks/telegram`):
 
-- `STORE_ASSISTANT_TELEGRAM_WEBHOOK_SECRET` → required header `X-Telegram-Bot-Api-Secret-Token`. If the secret is absent the endpoint accepts unsigned updates; production validation flags `telegram_webhook.webhook_secret_missing` when a bot token is configured.
+- Set `STORE_ASSISTANT_TELEGRAM_WEBHOOK_SECRET` and send it as `X-Telegram-Bot-Api-Secret-Token`. Without a configured secret the endpoint is disabled (`503`). An absent or incorrect header returns `401`. If a chat ID is configured only that numeric chat can issue commands (`403` otherwise). Limit the membership of that chat.
 - Commands: `/status`, `/summary [store_id]`, `/alerts [limit]`, `/ack <alert_id>`, `/zones [store_id]`, `/help`.
 - Token/chat id format is validated by readiness, but no test message is sent automatically (`NOT_VERIFIABLE`). To verify, configure real credentials in `.env`, run `validate-config`, then trigger an alert (`POST /api/pos/audit` with `dispatch_alerts=true` or a restricted-zone demo/run) and confirm delivery. Do not commit `.env`.
 
