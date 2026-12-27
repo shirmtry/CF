@@ -1,0 +1,4 @@
+transaction_id,timestamp,store_id,sku,item_name,quantity,unit_price,line_total,subtotal,discount,tax,total,cashier,register,payment_method,status,currency
+POS-1001,2026-12-27 06:00:08,store-1,SKU-001,Milk 1L,2,25000,50000,65000,5000,0,60000,An,cash-01,cash,completed,VND
+POS-1001,2026-12-27 06:00:08,store-1,SKU-002,Bread,1,15000,15000,65000,5000,0,60000,An,cash-01,cash,completed,VND
+POS-1002,2026-12-27 06:01:20,store-1,SKU-003,Tea,1,30000,30000,30000,0,0,99999,Binh,cash-01,cash,completed,VND

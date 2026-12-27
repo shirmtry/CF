@@ -44,6 +44,7 @@ class SharedPipeline:
         self._tracker_factory = tracker_factory or self._default_tracker
         self.auditor = auditor or PosAuditor(settings)
         self._last_crowd_alert_at: datetime | None = None
+        self.record_frame_timings = False
 
     def _default_tracker(self, fps: float) -> ByteTrack:
         return ByteTrack(
@@ -219,6 +220,7 @@ class SharedPipeline:
         track_ms_total = 0.0
         analytics_ms_total = 0.0
         frame_ms_total = 0.0
+        frame_timings: list[float] = []
         self._last_crowd_alert_at = None
 
         try:
@@ -285,7 +287,10 @@ class SharedPipeline:
                 detect_ms_total += (detect_end - detect_start) * 1000.0
                 track_ms_total += (track_end - detect_end) * 1000.0
                 analytics_ms_total += (analytics_end - track_end) * 1000.0
-                frame_ms_total += (analytics_end - frame_start) * 1000.0
+                frame_ms = (analytics_end - frame_start) * 1000.0
+                frame_ms_total += frame_ms
+                if self.record_frame_timings:
+                    frame_timings.append(frame_ms)
                 if result.frames_processed % 50 == 0:
                     self.db.upsert_run(result)
         except Exception as exc:
@@ -332,6 +337,19 @@ class SharedPipeline:
                     "zones_configured": len(zones),
                 }
             )
+            if frame_timings:
+                ordered = sorted(frame_timings)
+                def _pct(p: float) -> float:
+                    index = min(len(ordered) - 1, max(0, int(round((len(ordered) - 1) * p))))
+                    return round(ordered[index], 3)
+
+                result.metrics.update(
+                    {
+                        "frame_ms_p50": _pct(0.50),
+                        "frame_ms_p95": _pct(0.95),
+                        "frame_ms_max": round(ordered[-1], 3),
+                    }
+                )
             self.db.upsert_run(result)
 
         if auto_pos_audit and result.status != "failed":

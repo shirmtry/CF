@@ -540,8 +540,8 @@ def demo_run(request: Request, payload: dict[str, Any] | None = None) -> dict[st
         fps = float(payload.get("fps", 10.0))
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail="frames and fps must be numbers") from exc
-    if not (5 <= frames <= 600):
-        raise HTTPException(status_code=422, detail="frames must be in [5, 600]")
+    if not (20 <= frames <= 600):
+        raise HTTPException(status_code=422, detail="frames must be in [20, 600]")
     if not (0 < fps <= 120):
         raise HTTPException(status_code=422, detail="fps must be in (0, 120]")
     return run_demo(

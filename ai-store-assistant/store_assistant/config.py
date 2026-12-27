@@ -50,6 +50,31 @@ def _env_bool(name: str, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def load_dotenv(path: Path | None = None) -> None:
+    """Load KEY=VALUE pairs from the project-local .env without overriding env vars.
+
+    Only the D: project .env is read; secrets stay out of Git (.env is ignored).
+    """
+    env_file = path or (PROJECT_ROOT / ".env")
+    if not env_file.is_file():
+        return
+    try:
+        lines = env_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 @dataclass(slots=True)
 class Settings:
     project_root: Path = PROJECT_ROOT
@@ -127,6 +152,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        load_dotenv()
         return cls()
 
     @property

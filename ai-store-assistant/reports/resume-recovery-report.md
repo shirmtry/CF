@@ -63,3 +63,19 @@ Thời điểm khảo sát: 2026-12-27 (UTC khoảng 06:35). Workspace: `D:\CF`.
 2. Cài Python 3.11 Windows-native riêng trong `D:\CF\tools\python311`, tạo `.venv`, `pip.ini`, cache trên D:.
 3. Cài FFmpeg portable vào `D:\CF\tools\ffmpeg`, xác minh checksum nếu có.
 4. Xây dựng mã nguồn theo thứ tự ưu tiên và push từng checkpoint.
+
+## 7. Cập nhật sau khôi phục (2026-12-27)
+
+Các bước trên đã được thực hiện và push lên `origin/main` (đã xác minh từng checkpoint qua GitHub API):
+
+| Checkpoint | Commit | Trạng thái |
+|---|---|---|
+| CP00 | `121b9c1` | PUSHED + VERIFIED |
+| CP01 | `a0815ce` | PUSHED + VERIFIED |
+| CP02 | `5ddaffb` | PUSHED + VERIFIED |
+| CP03 | `5ea91af` | PUSHED + VERIFIED |
+| CP04 | `e913275` | PUSHED + VERIFIED |
+| CP05 | `c2b4c21` | PUSHED + VERIFIED |
+| CP06 | xem `progress.md` / commit kế tiếp | commit + push sau khi cập nhật báo cáo |
+
+Kết quả cuối: 82 test pass, server FastAPI + dashboard chạy thực tế tại `127.0.0.1:8017` (health ok, demo completed), tài liệu đầy đủ trong `README.md` + `docs/`. Chi tiết ở `progress.md`, `test-results.md`, `benchmark-results.md`, `RESUME_STATE.md`.

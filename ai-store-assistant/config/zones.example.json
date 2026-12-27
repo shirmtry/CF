@@ -1,0 +1,32 @@
+{
+  "note": "Example normalized polygons (0..1) for a 640x360 store view. Create zones in the dashboard zone editor or POST them to /api/zones. Coordinates are normalized to frame width/height.",
+  "zones": [
+    {
+      "zone_id": "zone-entrance",
+      "store_id": "store-1",
+      "camera_id": "cam-1",
+      "name": "Entrance",
+      "zone_type": "entrance",
+      "color": "#0ea5e9",
+      "polygon": [[0.02, 0.15], [0.30, 0.15], [0.30, 0.85], [0.02, 0.85]]
+    },
+    {
+      "zone_id": "zone-checkout",
+      "store_id": "store-1",
+      "camera_id": "cam-1",
+      "name": "Checkout",
+      "zone_type": "checkout",
+      "color": "#22c55e",
+      "polygon": [[0.66, 0.45], [0.99, 0.45], [0.99, 0.99], [0.66, 0.99]]
+    },
+    {
+      "zone_id": "zone-staff",
+      "store_id": "store-1",
+      "camera_id": "cam-1",
+      "name": "Staff Only",
+      "zone_type": "restricted",
+      "color": "#ef4444",
+      "polygon": [[0.30, 0.42], [0.66, 0.42], [0.66, 0.95], [0.30, 0.95]]
+    }
+  ]
+}

@@ -1,70 +1,96 @@
 # RESUME STATE — AI Store Assistant
 
-Cập nhật: 2026-12-27 (UTC). Đọc file này cùng `progress.md`, `blockers.md`, `test-results.md` trước khi tiếp tục.
+Cập nhật: 2026-12-27 (UTC), sau CP06. Đọc file này cùng `progress.md`, `blockers.md`, `test-results.md` trước khi tiếp tục.
 
 ## Mục tiêu dự án
 
-Xây dựng AI Store Assistant: ingest camera/video, phát hiện người bằng YOLO, theo dõi bằng ByteTrack, pipeline dùng chung, phân tích khách hàng, kiểm toán POS, lưu SQLite, quản lý bằng chứng, FastAPI, dashboard, cảnh báo Telegram/webhook, zone editor, integration tests, benchmark và tài liệu. Chỉ chạy Windows-native, dữ liệu trên D:, không dùng Linux/WSL/Docker, không truy cập C:.
+AI Store Assistant: ingest camera/video → YOLO person detection → ByteTrack → shared pipeline → customer analytics, POS audit, SQLite, evidence manager, FastAPI, dashboard, Telegram/webhook, zone editor, integration tests, benchmark, tài liệu. Chỉ Windows-native, dữ liệu trên `D:\CF`, không C:, không Linux/WSL/Docker.
 
 ## Workspace & Git
 
 - Workspace: `D:\CF`
 - Project: `D:\CF\ai-store-assistant`
-- Git repo root: `D:\CF` (project là thư mục con)
-- Branch hiện tại: `main`
-- Commit hiện tại: (cập nhật sau CP00)
-- Commit đã push gần nhất: `b484dcc` — `Initial commit` trên `origin/main`
-- Remote URL: `https://github.com/shirmtry/CF.git`
-- Push status: CP00 pending
-- Remote verification: CP00 pending
+- Git repo root: `D:\CF` (project là thư mục con `ai-store-assistant/`)
+- Branch hiện tại: `main` (tracking `origin/main`)
+- Remote URL: `https://github.com/shirmtry/CF.git` (public; dùng repo có sẵn, không tạo repo mới)
+- Commit đã push gần nhất (trước CP06): `c2b4c21` — `feat(api): add FastAPI endpoints, pipeline jobs, dashboard with zone editor, Telegram webhook and CLI`
+- CP06: commit sẽ được tạo ngay sau file này; sau đó CP07 cập nhật SHA CP06 và xác minh remote.
+- Các commit đã push & verified: `121b9c1` (CP00), `a0815ce` (CP01), `5ddaffb` (CP02), `5ea91af` (CP03), `e913275` (CP04), `c2b4c21` (CP05); remote khởi tạo `b484dcc`.
+- Lưu ý: luôn kiểm tra `git status`, `git log --oneline -5`, `git rev-parse HEAD origin/main`; không reset/clean/force push.
 
 ## Đã hoàn thành
 
-- Khảo sát workspace, xác nhận không có mã nguồn/môi trường/git cục bộ trước khôi phục.
-- Xác định remote public `shirmtry/CF` qua GitHub CLI (tài khoản `shirmtry`).
-- Khởi tạo Git tại `D:\CF`, truy vết `origin/main`, giữ nguyên commit remote.
-- Tạo báo cáo recovery, progress, blockers, test-results, RESUME_STATE.
+- CP00: khôi phục, nối remote, báo cáo.
+- CP01: Python 3.11.9 tại `D:\CF\tools\python311\tools\python.exe`; `.venv` tại `D:\CF\ai-store-assistant\.venv`; `pip.ini` tại `D:\CF\tools\pip.ini`; `env.ps1`; cache D:; FFmpeg 9.1 tại `D:\CF\tools\ffmpeg` (SHA-256 khớp); `models/yolov8n.pt`; YOLO CPU verify.
+- CP02: domain/config/zones geometry/SQLite/resilience.
+- CP03: ingestion, YOLO detector, ByteTrack.
+- CP04: analytics, POS parser/auditor/service, evidence manager, Telegram/webhook notifiers, shared pipeline.
+- CP05: FastAPI + dashboard + zone editor + jobs + CLI + demo.
+- CP06: integration tests (82 passed), real YOLO sample-video test, benchmark, docs (`README.md`, `docs/`), config examples, `.env` loader, SQLite tuning (`synchronous=NORMAL`), final reports.
 
-## Đang làm
+## Đang làm / bước tiếp theo
 
-- CP00: commit + push báo cáo khôi phục và xác minh remote.
+1. Commit CP06 (code + tests + docs + config + reports) và push `main`.
+2. Xác minh remote: `git rev-parse HEAD origin/main` và `gh api repos/shirmtry/CF/commits/main`.
+3. Cập nhật `progress.md`/`RESUME_STATE.md`/`resume-recovery-report.md` với SHA CP06, commit CP07, push và xác minh lần cuối.
+4. Kiểm tra `git status` sạch, không có secret/binary lớn trong commit.
 
-## Chưa làm
+## Chưa làm / hướng phát triển (không chặn MVP)
 
-- CP01: Python 3.11 portable trên D:, `.venv`, `pip.ini`, cache, FFmpeg portable.
-- CP02+: Toàn bộ mã nguồn theo thứ tự ưu tiên: ingestion, YOLO, ByteTrack, pipeline, analytics, POS audit, SQLite, evidence, FastAPI, dashboard, Telegram/webhook, zone editor, integration tests, benchmark, docs.
+- GPU/CUDA inference (hiện CPU-only, YOLOv8n warm p50 ~71 ms, p95 ~89 ms).
+- Kết nối camera/RTSP trực tiếp qua API (code ingestion đã hỗ trợ webcam/RTSP; API hiện chạy video file + demo).
+- Job queue bền vững qua restart (hiện in-memory).
+- Cross-camera tracking, OCR hóa đơn, nhận diện sản phẩm.
+- Credentials thật cho POS/camera/Telegram do chủ dự án cấp.
 
-## Test results
+## Test results (cuối)
 
-- Chưa có test ứng dụng. Xem `test-results.md`.
+- Lệnh: `.\.venv\Scripts\python.exe -m pytest -q` trong `D:\CF\ai-store-assistant`.
+- Kết quả: **82 passed**, 0 failed, 0 skipped (môi trường hiện tại có weights + ảnh mẫu nên real-YOLO test đã chạy).
+- Chi tiết: `reports/test-results.md`.
+- Live server check: `/health` ok, `/` 200, `/api/demo/run` completed, `/api/summary` khớp.
+- Benchmark: `reports/benchmark-results.md` (synthetic p95 ~1.7 ms PASS; YOLO CPU p95 ~89 ms FAIL mục tiêu 50 ms).
 
-## Blockers
+## Blockers (chi tiết trong `blockers.md`)
 
-- API 503/429 trước đó không có log cục bộ; phiên hiện tại hoạt động bình thường.
-- Chưa có credential camera/POS/Telegram; dùng dữ liệu mô phỏng.
-- Chưa có Python/FFmpeg trên D: (đang xử lý CP01).
+- CPU-only (`torch 2.16.0+cpu`, `cuda=False`) → YOLO chậm hơn mục tiêu p95 50 ms.
+- Không có camera/POS/Telegram thật → chỉ dữ liệu mô phỏng/mock, demo ghi `simulation: true`.
+- Mẫu `models/yolov8n.pt` và `.cache/samples/bus.jpg` bị ignore, không nằm trong Git (hướng dẫn tải trong `docs/WINDOWS_SETUP.md`).
+- Lỗi AI provider 503/429 phiên trước không có log cục bộ; phiên này hoạt động bình thường. Retry 429/503 cho outbound HTTP đã triển khai + test.
 
-## Dependencies
+## Dependencies / môi trường
 
-- Git for Windows 2.52.0 (đã xác minh), GitHub CLI (đã đăng nhập `shirmtry`).
-- Python 3.11 Windows-native trên D: (chưa cài).
-- FFmpeg portable trên D: (chưa cài).
-- Dự kiến: numpy, opencv-python-headless, scipy, fastapi, uvicorn, pydantic, httpx, pytest; YOLO backend tùy chọn (ultralytics/torch) nếu cài đặt khả thi.
+- Python 3.11.9 (`D:\CF\tools\python311`), venv `.venv`, pip 26.3.1, `PIP_CONFIG_FILE=D:\CF\tools\pip.ini`, cache `D:\CF\cache\pip`.
+- `ultralytics 8.4.262`, `torch 2.16.0+cpu`, `torchvision 0.29.2`, `opencv-python 5.1.0.95`, `numpy 2.4.6`, `scipy 1.17.1`, `fastapi 0.168.5`, `uvicorn 0.58.0`, `pydantic 2.14.4`, `httpx 0.29.0`, `pytest 9.2.0`.
+- FFmpeg 9.1 essentials `D:\CF\tools\ffmpeg\bin\ffmpeg.exe`.
+- Shell setup: `. D:\CF\tools\env.ps1` (bắt buộc trước khi chạy Python/pip/test).
 
-## Lệnh tiếp theo
+## Lệnh chạy nhanh
 
-1. Commit CP00 và push `main`, xác minh remote.
-2. Tải Python 3.11.9 Windows-native (nguồn chính thức) vào `D:\CF\tools\python311`.
-3. Tạo `.venv`, `D:\CF\tools\pip.ini`, cache trên D:, kiểm tra `sys.executable`, `sys.prefix`, `pip cache dir`.
-4. Tải FFmpeg portable vào `D:\CF\tools\ffmpeg`, xác minh SHA-256, `ffmpeg -version`.
-5. Bắt đầu CP02.
+```powershell
+. D:\CF\tools\env.ps1
+cd D:\CF\ai-store-assistant
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m store_assistant demo
+.\.venv\Scripts\python.exe -m store_assistant serve --host 127.0.0.1 --port 8000
+# Dashboard: http://127.0.0.1:8000/  · Swagger: http://127.0.0.1:8000/docs
+```
 
-## Quy tắc bảo vệ dữ liệu
+## Cấu trúc chính
 
-- Chỉ ghi trong `D:\CF`; đặt `TEMP`/`TMP` về `D:\CF\ai-store-assistant\.cache\tmp`.
+- `store_assistant/`: config, domain, resilience, storage, zones, ingestion, detection, tracking, analytics, pos, evidence, alerts, pipeline, api, dashboard, benchmarks, demo, cli.
+- `tests/`: 12 file, 82 test.
+- `docs/`: ARCHITECTURE.md, API.md, WINDOWS_SETUP.md, POS_FORMAT.md.
+- `config/`: zones.example.json, pos_sample.csv.
+- `reports/`: progress.md, blockers.md, test-results.md, benchmark-results.md, environment-report.md, resume-recovery-report.md, RESUME_STATE.md.
+
+## Quy tắc bảo vệ dữ liệu (bắt buộc)
+
+- Chỉ ghi/đọc dữ liệu dự án trong `D:\CF`; đặt `TEMP`/`TMP` về `D:\CF\ai-store-assistant\.cache\tmp` qua `env.ps1`.
 - Không đọc/ghi file dự án trên C:, không dùng Python/FFmpeg trên C:.
-- Không Linux/WSL/Docker/container.
-- Không `git clean`, không `git reset --hard`, không force push, không xóa file chủ dự án.
-- Không commit secrets; cấu hình nhạy cảm qua biến môi trường/`.env` (đã ignore).
-- Không tạo repo thứ hai; dùng `shirmtry/CF`.
-- Commit + push sau mỗi checkpoint, kể cả khi test fail (ghi rõ lỗi).
+- Không Linux/WSL/WSL2/Ubuntu/Docker/Linux containers/VM Linux.
+- Không `git clean`, không `git reset --hard`, không checkout đè thay đổi chưa commit, không force push, không xóa file chủ dự án.
+- Không commit secrets/API keys/tokens; dùng biến môi trường hoặc `.env` (ignored; mẫu ở `.env.example`).
+- Không tạo repo thứ hai; dùng `https://github.com/shirmtry/CF`.
+- Checkpoint sau mỗi phần: IMPLEMENT → LOCAL TEST → COMMIT → PUSH → VERIFY REMOTE → CONTINUE. Nếu test fail: ghi rõ, commit, push, tiếp tục phần khác.
+- Nếu AI provider 429/503 tái diễn: tôn trọng `Retry-After`, backoff có jitter, giới hạn retry, không fan-out agent né rate limit, lưu checkpoint, tiếp tục tác vụ local độc lập.

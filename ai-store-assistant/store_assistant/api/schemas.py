@@ -104,7 +104,7 @@ class PipelineRunRequest(BaseModel):
 class DemoRunRequest(BaseModel):
     store_id: str = Field(default="store-1", min_length=1, max_length=100)
     camera_id: str = Field(default="cam-1", min_length=1, max_length=100)
-    frames: int = Field(default=40, ge=5, le=600)
+    frames: int = Field(default=40, ge=20, le=600)
     fps: float = Field(default=10.0, gt=0, le=120)
     create_pos: bool = True
     create_restricted_zone: bool = False

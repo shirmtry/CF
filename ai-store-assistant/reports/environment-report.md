@@ -40,3 +40,10 @@ Workspace: `D:\CF`. Project: `D:\CF\ai-store-assistant`. Tất cả môi trườ
 
 - Quy tắc cấm ổ `C:` được áp dụng cho dữ liệu dự án: không đọc/ghi file dự án, không dùng Python/FFmpeg trên `C:`. PowerShell/Git/GitHub CLI là công cụ hệ thống được phép; tiến trình công cụ có thể tự ghi log/cache nội bộ ngoài tầm kiểm soát.
 - `requirements.lock.txt` ghi lại phiên bản chính xác đã cài trong `.venv`.
+
+## CP06 — Kiểm chứng cuối
+
+- `pytest -q`: **82 passed** (gồm test YOLO thật trên video mẫu 3 frame và full API flow).
+- Server thực tế `python -m store_assistant serve --host 127.0.0.1 --port 8017`: `GET /health` → `status=ok`, `db=True`, `yolo=8.4.262`, `weights=True`; `GET /` → 200 dashboard có zone editor; `POST /api/demo/run` → completed 40 frames / 1 visitor / 1 finding / 1 alert; `GET /api/summary` khớp.
+- Benchmark: synthetic 120 frames p95 xử lý/frame 1.72 ms (PASS mục tiêu ≤ 50 ms); YOLO CPU 10 frames warm p50 70.9 ms / p95 88.9 ms (FAIL mục tiêu 50 ms do CPU-only). Chi tiết `reports/benchmark-results.md`.
+- SQLite dùng WAL + `synchronous=NORMAL` để giảm độ trễ commit trên `D:`. Tất cả dữ liệu benchmark tạm được tạo/xóa trong `data/benchmarks`.

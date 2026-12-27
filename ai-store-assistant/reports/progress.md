@@ -1,41 +1,49 @@
 # Progress — AI Store Assistant
 
-## CP00 — Recovery & Git — COMPLETED ✅
+Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (public) · Branch: `main`.
 
-- Mission: Khôi phục trạng thái phiên, kết nối remote public hiện có, push checkpoint đầu tiên.
+## Tổng quan checkpoint
+
+| Checkpoint | Nội dung | Commit | Push | Remote verified |
+|---|---|---|---|---|
+| CP00 | Khôi phục workspace, nối remote `shirmtry/CF`, báo cáo recovery | `121b9c1` | PUSHED | VERIFIED (`repos/shirmtry/CF/commits/main`) |
+| CP01 | Python 3.11.9 + `.venv` + `pip.ini` + cache trên D:, FFmpeg 9.1 (SHA-256), YOLOv8n CPU verify | `a0815ce` | PUSHED | VERIFIED |
+| CP02 | Domain models, SQLite repository, zone geometry, config, retry policy 429/503 | `5ddaffb` | PUSHED | VERIFIED |
+| CP03 | Camera/video ingestion, Ultralytics YOLO detector, ByteTrack | `5ea91af` | PUSHED | VERIFIED |
+| CP04 | Customer analytics, POS parser/auditor/service, Evidence Manager, alert notifiers, shared pipeline | `e913275` | PUSHED | VERIFIED |
+| CP05 | FastAPI, dashboard + zone editor, pipeline jobs, Telegram webhook, CLI, demo mode | `c2b4c21` | PUSHED | VERIFIED |
+| CP06 | Integration tests, real YOLO sample-video test, benchmark, docs/config examples, SQLite tuning, final reports | (xem commit kế tiếp) | pending → push sau khi commit | sẽ xác minh sau push |
+| CP07 | Cập nhật báo cáo với SHA CP06 + xác minh remote lần cuối | (HEAD cuối) | push | verify bằng `git rev-parse` + GitHub API |
+
+## CP06 chi tiết
+
+- Mission: Hoàn thiện integration tests, benchmark, tài liệu, cấu hình mẫu, tối ưu SQLite và báo cáo cuối.
 - Branch: `main`
-- Remote: `https://github.com/shirmtry/CF.git`
-- Commit: `121b9c154af33e263d2b1423fdb432879e527dfd`
-- Push status: PUSHED
-- Remote verification: VERIFIED qua GitHub API (`repos/shirmtry/CF/commits/main` trả đúng SHA)
-- Files changed: `README.md`, `ai-store-assistant/.gitattributes`, `.gitignore`, `reports/{RESUME_STATE,blockers,environment-report,progress,resume-recovery-report,test-results}.md`
-- Tests passed: kiểm tra Git/remote/khôi phục (không có test ứng dụng).
+- Remote URL: `https://github.com/shirmtry/CF.git`
+- Files changed (chính):
+  - Code: `store_assistant/config.py` (`.env` loader), `store_assistant/storage/database.py` (`synchronous=NORMAL`, `temp_store=MEMORY`), `store_assistant/pipeline/shared.py` (frame timings p50/p95/max), `store_assistant/api/app.py` + `schemas.py` (demo frames ≥ 20), `store_assistant/demo.py` (restricted zone path + alerts in response), `store_assistant/benchmarks/{__init__,benchmark}.py`.
+  - Tests: `tests/test_integration.py` (full API flow, real YOLO sample-video pipeline, benchmark cleanup).
+  - Docs/config: `README.md`, `docs/{ARCHITECTURE,API,WINDOWS_SETUP,POS_FORMAT}.md`, `.env.example`, `config/zones.example.json`, `config/pos_sample.csv`, `reports/benchmark-results.md`.
+  - Reports: cập nhật `progress.md`, `blockers.md`, `test-results.md`, `RESUME_STATE.md`, `resume-recovery-report.md`.
+- Tests passed: **82 passed** (`pytest -q`) — xem `test-results.md`.
 - Tests failed: none.
-- Known issues: chưa có môi trường Python/FFmpeg (đã xử lý ở CP01).
-- Next task: CP01 — môi trường Python 3.11 + FFmpeg + YOLO backend trên D:.
+- Live server check: `GET /health` 200 (`status=ok`, `db=True`, YOLO 8.4.262, weights present), `GET /` 200 dashboard, `POST /api/demo/run` completed 40 frames / 1 visitor / 1 finding / 1 alert, `GET /api/summary` khớp dữ liệu.
+- Benchmark:
+  - Synthetic 120 frames: p50 0.94 ms, p95 1.72 ms (target ≤ 50 ms PASS), wall 30–52 FPS tùy độ trễ commit SQLite.
+  - YOLOv8n CPU 10 frames warm: p50 70.9 ms, p95 88.9 ms (target 50 ms FAIL trên CPU-only), ~11 FPS.
+- Known issues:
+  - CUDA không khả dụng (`torch 2.16.0+cpu`) → YOLO CPU dưới mục tiêu p95 50 ms.
+  - Không có camera/RTSP, POS thật, Telegram credentials → adapter và test dùng dữ liệu mô phỏng/mock; demo ghi rõ `simulation: true`.
+  - Job manager pipeline lưu trong bộ nhớ, không bền qua restart.
+  - `models/yolov8n.pt` và ảnh mẫu `.cache/samples/bus.jpg` không track trong Git (hướng dẫn tải trong `docs/WINDOWS_SETUP.md`).
+- Next task: commit + push CP06, xác minh remote, cập nhật báo cáo CP07, kiểm tra lần cuối.
 
-## CP01 — Environment on D: — COMPLETED ✅ (commit pending)
+## Lịch sử trước CP06 (chi tiết ngắn)
 
-- Mission: Cài Python 3.11 Windows-native, `.venv`, `pip.ini`, cache trên D:; cài FFmpeg portable; xác minh YOLO CPU.
-- Branch: `main`
-- Remote: `https://github.com/shirmtry/CF.git`
-- Commit: (cập nhật sau commit CP01)
-- Push status: pending
-- Remote verification: pending
-- Files changed: `.gitignore` (root), `ai-store-assistant/requirements.txt`, `requirements-dev.txt`, `requirements.lock.txt`, `reports/environment-report.md`, `reports/test-results.md`, `reports/progress.md`, `reports/blockers.md`, `reports/RESUME_STATE.md`, `tools/env.ps1`, `tools/pip.ini` (tools binaries/cache ignored).
-- Environment verified:
-  - Python 3.11.9 tại `D:\CF\tools\python311\tools\python.exe`; venv tại `D:\CF\ai-store-assistant\.venv`.
-  - pip 26.3.1, `PIP_CONFIG_FILE=D:\CF\tools\pip.ini`, cache `D:\CF\cache\pip`.
-  - FFmpeg 9.1 essentials tại `D:\CF\tools\ffmpeg\bin\ffmpeg.exe`, SHA-256 khớp.
-  - ultralytics 8.4.262 + torch 2.16.0+cpu; YOLOv8n detect 4 person trên ảnh mẫu.
-- Tests passed: xem `test-results.md` CP01.
-- Tests failed: none.
-- Known issues: CUDA không khả dụng (CPU inference); chưa có dữ liệu camera/POS/Telegram thật.
-- Next task: CP02 — domain models, SQLite, camera/video ingestion, YOLO detector, ByteTrack, shared pipeline.
-
-## Lịch sử checkpoint
-
-| Checkpoint | Nội dung | Commit | Push |
-|---|---|---|---|
-| CP00 | Recovery, nối remote `shirmtry/CF`, báo cáo ban đầu | `121b9c1` | PUSHED + VERIFIED |
-| CP01 | Python 3.11 + venv + pip.ini + cache + FFmpeg + YOLO CPU | pending | pending |
+- CP00: phát hiện project chỉ có `.gitattributes`, `.gitignore`, 2 file reports; không có `.git`/mã nguồn/môi trường. Khởi tạo Git tại `D:\CF`, fetch/checkout `origin/main` không reset/force, commit + push báo cáo.
+- CP01: cài Python 3.11.9 bằng gói NuGet chính thức vào `D:\CF\tools\python311`, tạo `.venv`, `pip.ini`, `env.ps1`, cache D:, tải FFmpeg 9.1 portable + đối chiếu SHA-256, cài dependencies, tải `yolov8n.pt`, xác minh 4 person trên ảnh mẫu.
+- CP02: domain/config/zones/database/resilience + 21 test đầu tiên.
+- CP03: ingestion + YOLO adapter (test model thật trên ảnh trắng) + ByteTrack (ID ổn định, occlusion, low-score stage, buffer) + 16 test.
+- CP04: analytics engine + service, POS parser/auditor/service, evidence manager, retry-aware Telegram/webhook notifiers, shared pipeline + 68 test tổng cộng.
+- CP05: FastAPI đầy đủ, dashboard + zone editor canvas, background jobs, Telegram webhook, CLI, demo + 79 test tổng cộng.
+- CP06: hoàn thiện integration/real-YOLO/benchmark/docs + 82 test.
