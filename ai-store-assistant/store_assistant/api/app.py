@@ -915,4 +915,8 @@ def create_app(
     return app
 
 
-app = create_app()
+def __getattr__(name: str) -> Any:
+    """Lazily build the module-level app so importing helpers does not start/validate a server."""
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

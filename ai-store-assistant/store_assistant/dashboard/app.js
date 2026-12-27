@@ -9,7 +9,30 @@
     editingZoneId: null,
     summary: null,
     evidenceUrls: [],
+    readiness: null,
   };
+
+  function statusClass(value) {
+    return String(value || "unknown")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_");
+  }
+
+  function runMode(source) {
+    const text = String(source || "").trim().toLowerCase();
+    if (!text) return "UNKNOWN";
+    if (text.includes("synthetic") || text.includes("benchmark") || text.includes("demo")) return "SIMULATION";
+    if (/^(rtsp|rtsps|rtmp|http|https|udp|tcp|rtp):\/\//.test(text) || /^\d+$/.test(text)) return "LIVE";
+    return "RECORDED";
+  }
+
+  function setModeBadge(mode, extraClass) {
+    const el = $("modeBadge");
+    if (!el) return;
+    el.textContent = mode;
+    el.className = "badge mode-badge " + statusClass(mode) + (extraClass ? " " + extraClass : "");
+  }
 
   function apiKey() {
     return sessionStorage.getItem("asa_api_key") || "";
@@ -114,10 +137,68 @@
             : "YOLO weights missing"
           : "YOLO not installed";
       }
+      if (h.environment === "demo") setModeBadge("DEMO");
+      else if (h.environment === "production") setModeBadge(h.config_valid ? "LIVE" : "ERROR");
+      else setModeBadge("DEVELOPMENT");
       $("healthText").textContent =
-        "v" + h.version + " · DB " + (h.db ? "OK" : "DOWN") + " · " + yolo + " · " + fmtTime(h.time);
+        "v" +
+        h.version +
+        " · " +
+        (h.environment || "unknown") +
+        " · DB " +
+        (h.db ? "OK" : "DOWN") +
+        " · " +
+        yolo +
+        " · " +
+        fmtTime(h.time);
     } catch (err) {
+      setModeBadge("ERROR");
       $("healthText").textContent = "Health error: " + err.message;
+    }
+  }
+
+  // ---------------------------------------------------------------- readiness
+  async function loadReadiness() {
+    const grid = $("readinessGrid");
+    try {
+      const report = await api("/api/readiness");
+      state.readiness = report;
+      setModeBadge(report.mode || (report.environment || "").toUpperCase());
+      const components = report.components || {};
+      const names = Object.keys(components);
+      const bad = names.filter((n) => components[n].status === "ERROR").length;
+      const unverified = names.filter((n) => components[n].status === "NOT_VERIFIABLE").length;
+      $("readinessSummary").textContent =
+        (report.valid ? "configuration valid" : "configuration has errors") +
+        " · " +
+        names.length +
+        " components · " +
+        bad +
+        " error(s) · " +
+        unverified +
+        " not verifiable";
+      grid.innerHTML = names
+        .map((name) => {
+          const c = components[name] || {};
+          const status = c.status || "ERROR";
+          return (
+            '<article class="readiness-card"><div class="row"><span class="readiness-name">' +
+            esc(name) +
+            '</span><span class="badge ' +
+            statusClass(status) +
+            '">' +
+            esc(status) +
+            "</span></div><div class=\"meta\">" +
+            esc(c.detail || "") +
+            "</div></article>"
+          );
+        })
+        .join("");
+    } catch (err) {
+      setModeBadge("ERROR");
+      $("readinessSummary").textContent = "readiness error: " + err.message;
+      grid.innerHTML =
+        '<div class="hint">Readiness unavailable: ' + esc(err.message) + "</div>";
     }
   }
 
@@ -584,8 +665,9 @@
     const runs = data.runs || [];
     $("runsBody").innerHTML = runs.length
       ? runs
-          .map(
-            (r) =>
+          .map((r) => {
+            const mode = runMode(r.source);
+            return (
               '<tr><td title="' +
               esc(r.run_id) +
               '">' +
@@ -594,6 +676,10 @@
               esc(r.status) +
               '">' +
               esc(r.status) +
+              '</span></td><td><span class="badge ' +
+              statusClass(mode) +
+              '">' +
+              esc(mode) +
               "</span></td><td>" +
               esc(String(r.source).split(/[\\/]/).pop()) +
               "</td><td>" +
@@ -605,9 +691,10 @@
               "</td><td>" +
               esc(fmtTime(r.started_at)) +
               "</td></tr>"
-          )
+            );
+          })
           .join("")
-      : '<tr><td colspan="7" class="empty">No pipeline runs yet.</td></tr>';
+      : '<tr><td colspan="8" class="empty">No pipeline runs yet.</td></tr>';
   }
 
   // ----------------------------------------------------------------- evidence
@@ -643,13 +730,18 @@
       return;
     }
     grid.innerHTML = records
-      .map(
-        (r) =>
+      .map((r) => {
+        const dataMode = (r.metadata && r.metadata.data_mode) || "RECORDED";
+        return (
           '<article class="evidence-card"><img alt="Evidence snapshot" data-evidence-img="' +
           esc(r.evidence_id) +
-          '"><div class="meta"><strong>' +
+          '"><div class="meta"><div><strong>' +
           esc(r.event_type) +
-          "</strong><span>track " +
+          '</strong> <span class="badge ' +
+          statusClass(dataMode) +
+          '">' +
+          esc(dataMode) +
+          "</span></div><span>track " +
           esc(r.track_id !== null && r.track_id !== undefined ? r.track_id : "-") +
           " · frame " +
           esc(r.frame_index) +
@@ -658,7 +750,8 @@
           "</span><span>sha256 " +
           esc(String(r.sha256 || "").slice(0, 12)) +
           "…</span></div></article>"
-      )
+        );
+      })
       .join("");
     grid.querySelectorAll("img[data-evidence-img]").forEach((img) => {
       loadEvidenceImage(img.getAttribute("data-evidence-img"), img);
@@ -669,6 +762,7 @@
   async function refreshAll() {
     const tasks = [
       loadHealth(),
+      loadReadiness(),
       loadSummary(),
       loadZones(),
       loadFindings(),
@@ -826,7 +920,7 @@
           },
         });
         toast(
-          "Demo " +
+          "SIMULATION demo " +
             result.run.status +
             ": " +
             result.run.frames_processed +

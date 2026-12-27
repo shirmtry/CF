@@ -18,6 +18,7 @@ from store_assistant.evidence.manager import EvidenceError, EvidenceManager
 from store_assistant.ingestion.frame_source import FrameSource, OpenCVFrameSource
 from store_assistant.pos.audit import PosAuditor
 from store_assistant.pos.service import PosService
+from store_assistant.statuses import source_data_mode
 from store_assistant.storage.database import Database
 from store_assistant.tracking.byte_track import ByteTrack
 
@@ -45,6 +46,7 @@ class SharedPipeline:
         self.auditor = auditor or PosAuditor(settings)
         self._last_crowd_alert_at: datetime | None = None
         self.record_frame_timings = False
+        self._data_mode = "RECORDED"
 
     def _default_tracker(self, fps: float) -> ByteTrack:
         return ByteTrack(
@@ -96,6 +98,7 @@ class SharedPipeline:
                     "zone_id": event.zone_id,
                     "zone_type": zone_type,
                     "event_id": event.event_id,
+                    "data_mode": self._data_mode,
                 },
             )
         except EvidenceError as exc:
@@ -199,11 +202,13 @@ class SharedPipeline:
         self.db.ensure_camera(camera_id, store_id)
         zones = self.db.list_zones(store_id=store_id, camera_id=camera_id)
         run_id = new_id("run")
+        source_label_value = source_label or getattr(source, "source_name", "source")
+        self._data_mode = source_data_mode(source_label_value)
         result = PipelineResult(
             run_id=run_id,
             store_id=store_id,
             camera_id=camera_id,
-            source=source_label or getattr(source, "source_name", "source"),
+            source=source_label_value,
             status="running",
             started_at=utcnow(),
         )

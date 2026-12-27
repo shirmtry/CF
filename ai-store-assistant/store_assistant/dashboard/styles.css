@@ -131,6 +131,20 @@ td.empty { color: var(--muted); text-align: center; padding: 18px; }
 .badge.completed { background: rgba(52, 211, 153, 0.15); color: #a7f3d0; }
 .badge.failed { background: rgba(248, 113, 113, 0.18); color: #fecaca; }
 .badge.running, .badge.queued { background: rgba(129, 140, 248, 0.18); color: #c7d2fe; }
+.badge.demo, .badge.development, .badge.simulation { background: rgba(129, 140, 248, 0.18); color: #c7d2fe; }
+.badge.live { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; }
+.badge.recorded, .badge.unknown { background: rgba(147, 164, 196, 0.16); color: #cbd5e1; }
+.badge.not_configured { background: rgba(147, 164, 196, 0.16); color: #cbd5e1; }
+.badge.not_verifiable { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+.badge.error { background: rgba(248, 113, 113, 0.18); color: #fecaca; }
+.mode-badge { margin-left: 6px; vertical-align: middle; }
+
+.readiness-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.readiness-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: #0e182d; display: flex; flex-direction: column; gap: 6px; }
+.readiness-card .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.readiness-name { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); }
+.readiness-card .meta { color: var(--muted); font-size: 11px; line-height: 1.35; word-break: break-word; }
+.legend { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; line-height: 1.8; }
 
 .cards { display: flex; flex-direction: column; gap: 10px; max-height: 520px; overflow-y: auto; }
 .card {

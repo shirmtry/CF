@@ -11,7 +11,7 @@
     <div class="brand">
       <div class="logo">AS</div>
       <div>
-        <h1>AI Store Assistant</h1>
+        <h1>AI Store Assistant <span id="modeBadge" class="badge mode-badge">...</span></h1>
         <p id="healthText" class="muted">Connecting...</p>
       </div>
     </div>
@@ -32,6 +32,22 @@
       <article class="kpi"><span>Revenue</span><strong id="kpiRevenue">0</strong><small id="kpiTickets">0 completed</small></article>
       <article class="kpi"><span>Audit findings</span><strong id="kpiFindings">0</strong><small id="kpiFindingSeverity">high 0 / critical 0</small></article>
       <article class="kpi"><span>Open alerts</span><strong id="kpiAlerts">0</strong><small id="kpiEvents">0 events</small></article>
+    </section>
+
+    <section class="panel" id="readinessPanel">
+      <div class="panel-head">
+        <h2>System readiness</h2>
+        <span id="readinessSummary" class="hint">loading...</span>
+      </div>
+      <div id="readinessGrid" class="readiness-grid"></div>
+      <div class="legend">
+        <span class="badge demo">DEMO</span> evaluation mode
+        <span class="badge simulation">SIMULATION</span> synthetic frames/scripted detector
+        <span class="badge live">LIVE</span> verified/operational or live source
+        <span class="badge not_configured">NOT_CONFIGURED</span> not configured
+        <span class="badge not_verifiable">NOT_VERIFIABLE</span> configured, not verified (no probe/credentials)
+        <span class="badge error">ERROR</span> invalid or failed check
+      </div>
     </section>
 
     <div class="grid two">
@@ -148,7 +164,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Run</th><th>Status</th><th>Source</th><th>Frames</th><th>Tracks</th><th>Evidence</th><th>Started</th></tr></thead>
+            <thead><tr><th>Run</th><th>Status</th><th>Mode</th><th>Source</th><th>Frames</th><th>Tracks</th><th>Evidence</th><th>Started</th></tr></thead>
             <tbody id="runsBody"></tbody>
           </table>
         </div>

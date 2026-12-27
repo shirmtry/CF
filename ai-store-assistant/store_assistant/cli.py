@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
 from store_assistant import __version__
 from store_assistant.alerts.notifier import AlertDispatcher
-from store_assistant.config import Settings
+from store_assistant.config import Settings, is_within_workspace
 from store_assistant.demo import run_demo
 from store_assistant.detection.yolo import UltralyticsYoloDetector
+from store_assistant.domain import utcnow
 from store_assistant.evidence.manager import EvidenceManager
+from store_assistant.logging_setup import configure_logging, sanitize_text
 from store_assistant.pipeline.shared import SharedPipeline
 from store_assistant.pos.service import PosService
+from store_assistant.readiness import readiness_summary, validate_configuration
 from store_assistant.storage.database import Database
 
 
@@ -33,6 +37,45 @@ def _prepare(args: argparse.Namespace) -> tuple[Settings, Database]:
     return settings, db
 
 
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        import psutil
+
+        return bool(psutil.pid_exists(pid))
+    except Exception:
+        return False
+
+
+def _read_pid(path: Path) -> int | None:
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+        return int(text) if text else None
+    except (OSError, ValueError):
+        return None
+
+
+def _running_pid(settings: Settings) -> int | None:
+    pid = _read_pid(settings.pid_file)
+    if pid is not None and _pid_alive(pid):
+        return pid
+    return None
+
+
+def _write_pid(settings: Settings) -> None:
+    settings.pid_file.parent.mkdir(parents=True, exist_ok=True)
+    settings.pid_file.write_text(str(os.getpid()), encoding="utf-8")
+
+
+def _remove_pid(settings: Settings) -> None:
+    try:
+        if settings.pid_file.exists() and _read_pid(settings.pid_file) == os.getpid():
+            settings.pid_file.unlink()
+    except OSError:
+        pass
+
+
 def cmd_init_db(args: argparse.Namespace) -> int:
     settings, db = _prepare(args)
     _print_json({"db_path": str(settings.db_path), "stats": db.stats(), "settings": settings.public_dict()})
@@ -42,12 +85,96 @@ def cmd_init_db(args: argparse.Namespace) -> int:
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from store_assistant.api.app import create_app
+    from store_assistant.api.app import ConfigurationError, create_app
 
     settings, db = _prepare(args)
-    app = create_app(settings, db)
-    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    running = _running_pid(settings)
+    if running is not None:
+        print(f"Error: server already running (pid {running}); stop it first.", file=sys.stderr)
+        return 2
+    configure_logging(settings, level=args.log_level, stream=False)
+    try:
+        app = create_app(
+            settings,
+            db,
+            bind_host=args.host,
+            bind_port=args.port,
+        )
+    except ConfigurationError as exc:
+        print(f"Configuration error: {sanitize_text(exc)}", file=sys.stderr)
+        return 2
+    _write_pid(settings)
+    try:
+        uvicorn.run(
+            app,
+            host=args.host,
+            port=args.port,
+            log_level=str(args.log_level).lower(),
+            timeout_graceful_shutdown=10,
+        )
+    finally:
+        _remove_pid(settings)
     return 0
+
+
+def cmd_validate_config(args: argparse.Namespace) -> int:
+    settings = Settings.from_env()
+    if args.data_dir:
+        settings.data_dir = Path(args.data_dir)
+    db: Database | None = None
+    setup_error: str | None = None
+    try:
+        settings.ensure_dirs()
+        db = Database(settings.db_path)
+        db.init_schema()
+    except Exception as exc:
+        setup_error = sanitize_text(f"{type(exc).__name__}: {exc}")
+    report = validate_configuration(settings, db=db, host=args.host, port=args.port)
+    if setup_error:
+        report["errors"].append({"component": "startup", "code": "setup_failed", "message": setup_error})
+        report["valid"] = False
+    report["statuses"] = readiness_summary(report)
+    _print_json(report)
+    if not report["valid"]:
+        return 1
+    if args.strict and report["warnings"]:
+        return 1
+    return 0
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    settings, db = _prepare(args)
+    if args.output:
+        destination = Path(args.output)
+    else:
+        stamp = utcnow().strftime("%Y%m%d-%H%M%S")
+        destination = settings.backups_dir / f"store_assistant-{stamp}.db"
+    if not is_within_workspace(destination):
+        print("Error: backup destination must stay inside the workspace (D:\\CF).", file=sys.stderr)
+        return 2
+    result = db.backup_to(destination, overwrite=bool(args.force))
+    _print_json(result)
+    return 0 if result.get("ok") else 1
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    settings = Settings.from_env()
+    if args.data_dir:
+        settings.data_dir = Path(args.data_dir)
+    source = Path(args.input)
+    if not is_within_workspace(source):
+        print("Error: restore source must stay inside the workspace (D:\\CF).", file=sys.stderr)
+        return 2
+    running = _running_pid(settings)
+    if running is not None:
+        print(f"Error: stop the server (pid {running}) before restoring the database.", file=sys.stderr)
+        return 2
+    settings.ensure_dirs()
+    db = Database(settings.db_path)
+    result = db.restore_from(source)
+    db.init_schema()
+    _print_json(result)
+    return 0 if result.get("integrity") else 1
 
 
 def cmd_run_video(args: argparse.Namespace) -> int:
@@ -71,6 +198,9 @@ def cmd_run_video(args: argparse.Namespace) -> int:
 
 def cmd_demo(args: argparse.Namespace) -> int:
     settings, db = _prepare(args)
+    if not settings.demo_allowed:
+        print("Error: synthetic demo is disabled in production.", file=sys.stderr)
+        return 2
     output = run_demo(
         settings,
         db,
@@ -148,6 +278,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--log-level", default="info")
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("validate-config", help="Validate configuration/readiness for the current environment.")
+    p.add_argument("--host", default="127.0.0.1", help="Bind host that will be used by serve.")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--strict", action="store_true", help="Exit non-zero when warnings are present.")
+    p.set_defaults(func=cmd_validate_config)
+
+    p = sub.add_parser("backup", help="Create a consistent SQLite backup (online backup API).")
+    p.add_argument("--output", default=None, help="Destination .db path inside D:\\CF (default data/backups).")
+    p.add_argument("--force", action="store_true", help="Overwrite an existing backup file.")
+    p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("restore", help="Restore the SQLite database from a validated backup (server must be stopped).")
+    p.add_argument("--input", required=True, help="Backup .db path inside D:\\CF.")
+    p.set_defaults(func=cmd_restore)
 
     p = sub.add_parser("run-video", help="Run the YOLO + ByteTrack + analytics pipeline on a video.")
     p.add_argument("--video", required=True)

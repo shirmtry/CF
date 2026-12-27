@@ -1041,6 +1041,103 @@ class Database:
             cur = conn.execute("DELETE FROM alerts WHERE alert_id=?", (alert_id,))
             return cur.rowcount > 0
 
+    # ------------------------------------------------------------------ backup/restore
+    def integrity_check(self) -> bool:
+        try:
+            with self.connection() as conn:
+                row = conn.execute("PRAGMA integrity_check").fetchone()
+                return bool(row) and str(row[0]).lower() == "ok"
+        except sqlite3.Error:
+            return False
+
+    @staticmethod
+    def inspect_sqlite_file(path: str | Path) -> dict[str, Any]:
+        """Validate a SQLite file (integrity + required tables) without modifying it."""
+        candidate = Path(path)
+        if not candidate.is_file():
+            raise FileNotFoundError(f"SQLite file not found: {candidate}")
+        conn = sqlite3.connect(candidate.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            row = conn.execute("PRAGMA integrity_check").fetchone()
+            integrity = str(row[0]) if row else ""
+            tables = {
+                r[0]
+                for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+        except sqlite3.DatabaseError as exc:
+            raise ValueError(f"Not a valid SQLite database: {exc}") from exc
+        finally:
+            conn.close()
+        required = {"schema_meta", "stores", "cameras", "zones", "pipeline_runs", "events", "evidence"}
+        missing = sorted(required - tables)
+        return {
+            "path": str(candidate),
+            "integrity": integrity,
+            "ok": integrity.lower() == "ok" and not missing,
+            "tables": sorted(tables),
+            "missing_tables": missing,
+        }
+
+    def backup_to(self, destination: str | Path, *, overwrite: bool = False) -> dict[str, Any]:
+        """Create a consistent SQLite backup using the online backup API."""
+        import hashlib
+
+        dest = Path(destination)
+        if dest.exists() and not overwrite:
+            raise FileExistsError(f"Backup destination already exists: {dest}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.resolve() == self.path.resolve():
+            raise ValueError("Backup destination must differ from the live database path")
+        src = sqlite3.connect(str(self.path))
+        dst = sqlite3.connect(str(dest))
+        try:
+            src.backup(dst)
+            dst.commit()
+        finally:
+            dst.close()
+            src.close()
+        info = self.inspect_sqlite_file(dest)
+        digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+        return {
+            "backup_path": str(dest),
+            "source_path": str(self.path),
+            "size_bytes": dest.stat().st_size,
+            "sha256": digest,
+            "integrity": info["integrity"],
+            "ok": info["ok"],
+            "created_at": iso(utcnow()),
+        }
+
+    def restore_from(self, source: str | Path) -> dict[str, Any]:
+        """Restore the live database from a validated SQLite backup."""
+        import hashlib
+
+        src_path = Path(source)
+        info = self.inspect_sqlite_file(src_path)
+        if not info["ok"]:
+            raise ValueError(
+                f"Backup failed validation (integrity={info['integrity']}, missing={info['missing_tables']})"
+            )
+        if src_path.resolve() == self.path.resolve():
+            raise ValueError("Restore source must differ from the live database path")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        src = sqlite3.connect(src_path.resolve().as_uri() + "?mode=ro", uri=True)
+        dst = sqlite3.connect(str(self.path))
+        try:
+            src.backup(dst)
+            dst.commit()
+        finally:
+            dst.close()
+            src.close()
+        return {
+            "restored_from": str(src_path),
+            "db_path": str(self.path),
+            "source_sha256": hashlib.sha256(src_path.read_bytes()).hexdigest(),
+            "integrity": self.integrity_check(),
+            "stats": self.stats(),
+            "restored_at": iso(utcnow()),
+        }
+
     # ------------------------------------------------------------------------ stats
     def stats(self) -> dict[str, int]:
         tables = (
