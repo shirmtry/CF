@@ -254,10 +254,10 @@ class Database:
             conn.execute(
                 "INSERT INTO stores(store_id, name, address, timezone, created_at) VALUES(?,?,?,?,?) "
                 "ON CONFLICT(store_id) DO UPDATE SET "
-                "name = COALESCE(excluded.name, stores.name), "
+                "name = COALESCE(?, stores.name), "
                 "address = CASE WHEN excluded.address != '' THEN excluded.address ELSE stores.address END, "
                 "timezone = excluded.timezone",
-                (store_id, name or store_id, address, timezone_name, now),
+                (store_id, name or store_id, address, timezone_name, now, name),
             )
             row = conn.execute("SELECT * FROM stores WHERE store_id=?", (store_id,)).fetchone()
             return dict(row)
@@ -827,6 +827,43 @@ class Database:
             out.append(item)
         return out
 
+    def delete_findings(
+        self,
+        store_id: str,
+        *,
+        run_id: str | None = None,
+        only_null_run: bool = False,
+        rules: Iterable[str] | None = None,
+        transaction_ids: Iterable[str] | None = None,
+    ) -> list[str]:
+        clauses = ["store_id=?"]
+        params: list[Any] = [store_id]
+        if only_null_run:
+            clauses.append("run_id IS NULL")
+        elif run_id is not None:
+            clauses.append("run_id=?")
+            params.append(run_id)
+        if rules:
+            rule_list = list(rules)
+            if rule_list:
+                placeholders = ",".join("?" for _ in rule_list)
+                clauses.append(f"rule IN ({placeholders})")
+                params.extend(rule_list)
+        if transaction_ids is not None:
+            tx_list = list(transaction_ids)
+            if not tx_list:
+                return []
+            placeholders = ",".join("?" for _ in tx_list)
+            clauses.append(f"transaction_id IN ({placeholders})")
+            params.extend(tx_list)
+        where = " AND ".join(clauses)
+        with self.connection() as conn:
+            rows = conn.execute(f"SELECT finding_id FROM audit_findings WHERE {where}", params).fetchall()
+            finding_ids = [row["finding_id"] for row in rows]
+            if finding_ids:
+                conn.execute(f"DELETE FROM audit_findings WHERE {where}", params)
+            return finding_ids
+
     # --------------------------------------------------------------------- evidence
     def insert_evidence(self, record: EvidenceRecord) -> None:
         with self.connection() as conn:
@@ -908,6 +945,37 @@ class Database:
             cur = conn.execute("DELETE FROM evidence WHERE evidence_id=?", (evidence_id,))
             return cur.rowcount > 0
 
+    def count_evidence(
+        self,
+        run_id: str | None = None,
+        camera_id: str | None = None,
+        track_id: int | None = None,
+        event_type: str | None = None,
+    ) -> int:
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (
+            ("run_id", run_id),
+            ("camera_id", camera_id),
+            ("track_id", track_id),
+            ("event_type", event_type),
+        ):
+            if value is not None and value != "":
+                clauses.append(f"{column}=?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.connection() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM evidence {where}", params).fetchone()
+            return int(row["c"])
+
+    def list_evidence_before(self, cutoff: datetime, limit: int = 10000) -> list[EvidenceRecord]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM evidence WHERE timestamp < ? ORDER BY timestamp ASC LIMIT ?",
+                (iso(ensure_utc(cutoff)), max(1, min(int(limit), 50000))),
+            ).fetchall()
+            return [self._evidence_row(r) for r in rows]
+
     # ----------------------------------------------------------------------- alerts
     def insert_alert(self, alert: Alert) -> None:
         with self.connection() as conn:
@@ -964,6 +1032,11 @@ class Database:
                 "UPDATE alerts SET status='acknowledged', acknowledged_at=? WHERE alert_id=? AND status='open'",
                 (iso(utcnow()), alert_id),
             )
+            return cur.rowcount > 0
+
+    def delete_alert(self, alert_id: str) -> bool:
+        with self.connection() as conn:
+            cur = conn.execute("DELETE FROM alerts WHERE alert_id=?", (alert_id,))
             return cur.rowcount > 0
 
     # ------------------------------------------------------------------------ stats
