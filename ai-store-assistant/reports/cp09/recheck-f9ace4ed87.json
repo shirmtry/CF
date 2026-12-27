@@ -1,0 +1,47 @@
+{
+  "attribution": "NVIDIA, Physical AI Smart Spaces, MTMC_Tracking_2024",
+  "card_sha256": "cdba2b672c8ac8deed29f9b26ea1bf2df52f91898d73bc7f59cd6c7b542150ab",
+  "classes": {
+    "0": "person"
+  },
+  "corrupt_images": 0,
+  "cross_split_dhash_256_distance_le_4": 0,
+  "exact_duplicates": 0,
+  "images": 576,
+  "invalid_labels": 0,
+  "jpeg_height": 540,
+  "jpeg_width": 960,
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "lock_sha256": "acaf8ca83af8b23d7c770d5d53ee876475969791c9cfa355e3dbaa9bf0bb2485",
+  "persons": 4310,
+  "revision": "d38193be60906679124732a4be9a6516821e2bed",
+  "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+  "shared_cameras": 0,
+  "shared_scenes": 0,
+  "source": "https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces",
+  "source_bytes": 2554929848,
+  "source_files_verified": 16,
+  "splits": {
+    "test": {
+      "empty": 5,
+      "images": 48,
+      "persons": 262,
+      "within_split_similar_pairs": 1
+    },
+    "train": {
+      "empty": 0,
+      "images": 384,
+      "persons": 3304,
+      "within_split_similar_pairs": 3
+    },
+    "val": {
+      "empty": 9,
+      "images": 144,
+      "persons": 744,
+      "within_split_similar_pairs": 5
+    }
+  },
+  "synthetic": true,
+  "train_val_labels_sha256": "952be0ae3414ed446e4a7327e74d4f21b5651ce8485810eba8ebdbb6b8b50aec"
+}

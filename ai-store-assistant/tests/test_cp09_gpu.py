@@ -1,6 +1,7 @@
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+import re
 
 import pytest
 
@@ -23,6 +24,53 @@ def test_gpu_guard_no_cpu_fallback():
     cuda.mem_get_info = lambda _: (7*2**30, 8*2**30)
     cuda.get_device_name = lambda _: 'fixture'
     assert job.gpu_info(cuda, CFG)['free_mib'] == 7168
+
+
+def test_smoke_requires_correct_computation_on_cuda():
+    class Matrix:
+        def __matmul__(self, other):
+            return output
+
+    output = SimpleNamespace(device='cpu', is_cuda=False, cpu=lambda: output, tolist=lambda: [[7, 10], [15, 22]])
+    cuda = SimpleNamespace(is_available=lambda: True, mem_get_info=lambda _: (7*2**30, 8*2**30),
+                           get_device_name=lambda _: 'fixture', synchronize=lambda _: None)
+    torch = SimpleNamespace(cuda=cuda, version=SimpleNamespace(cuda='fixture'), __version__='fixture',
+                            tensor=lambda data, device: Matrix())
+    with pytest.raises(RuntimeError, match='CUDA matrix'):
+        job.smoke_test(torch, CFG)
+    output.device, output.is_cuda = 'cuda:0', True
+    smoke = job.smoke_test(torch, CFG)
+    metrics = dict(hardware=smoke['hardware'], cuda=smoke['cuda'],
+                   baseline={'torch': 'fixture'}, candidate={'torch': 'fixture'})
+    submission.verify_smoke(smoke, metrics, CFG)
+    with pytest.raises(ValueError, match='smoke'):
+        submission.verify_smoke(dict(smoke, device='cpu'), metrics, CFG)
+    output.tolist = lambda: [[0, 0], [0, 0]]
+    with pytest.raises(RuntimeError, match='CUDA matrix'):
+        job.smoke_test(torch, CFG)
+
+
+def test_hosted_packages_match_reviewed_windows_versions():
+    pins = re.findall(r"'([a-z0-9-]+==[0-9.]+)'", (ROOT / 'training/hosted.py').read_text(encoding='utf-8'))
+    assert len(pins) == 10
+    assert set(pins) <= set((ROOT / 'requirements.lock.txt').read_text(encoding='utf-8').splitlines())
+
+
+def test_failed_session_only_collects_partial_evidence(tmp_path, monkeypatch):
+    monkeypatch.setattr(submission, 'ROOT', tmp_path)
+
+    def pull(ref, stage, file_pattern, quiet, page_size):
+        assert re.fullmatch(file_pattern, 'fit/weights/last.pt')
+        assert not re.fullmatch(file_pattern, 'manifest.json')
+        assert not re.fullmatch(file_pattern, '../unexpected')
+        (Path(stage) / 'fit/results.csv').write_text('epoch\n', encoding='utf-8')
+
+    api = SimpleNamespace(kernels_status=lambda ref: SimpleNamespace(status=SimpleNamespace(name='ERROR')),
+                          kernels_output=pull)
+    with pytest.raises(RuntimeError, match='incomplete'):
+        submission.collect(api, 'private', RUN, CFG, lambda fn: fn(), StringIO())
+    assert not (tmp_path / 'models').exists()
+    assert load_json(next(tmp_path.rglob('partial.json')))['verified'] is False
 
 
 def test_training_configuration_is_deterministic_and_gpu_only(tmp_path):

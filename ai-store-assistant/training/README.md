@@ -36,6 +36,8 @@ if ($LASTEXITCODE) { throw 'Source check failed' }
 $id = [guid]::NewGuid().ToString('N').Substring(0,10)
 & $python -m training.prepare $id
 if ($LASTEXITCODE) { throw 'Dataset check failed' }
+& $python -m training.audit $id "audit-$id"
+if ($LASTEXITCODE) { throw 'Public metadata or JPEG audit failed' }
 ```
 
 ```powershell
@@ -68,10 +70,11 @@ Chỉ thực hiện lệnh kế tiếp khi đã xác thực và muốn sử dụ
 ```
 
 - SDK nhận mã Python và cấu hình theo danh sách cố định trong `submission.py`. Chỉ gửi mã và metadata cần thiết để tạo job riêng tư. Kernel cần Internet để lấy gói Python, trọng số gốc và nguồn công khai theo hash. Không gắn nguồn dữ liệu của tài khoản. Tập retail test không được tải vào job.
-- Yêu cầu T4 và 7.200 giây. Kiểm tra quota trước khi gửi. Trên Kaggle, kiểm tra CUDA, tên GPU, VRAM, tối thiểu 6.144 MiB trống và chữ ký tập nhãn trước khi train. Dừng nếu thiếu GPU. Không tự động chuyển sang CPU. Các giá trị này là cấu hình thử nghiệm, giới hạn dịch vụ thực tế còn phụ thuộc tài khoản.
+- Yêu cầu T4 và 7.200 giây. Kiểm tra quota trước khi gửi. Trên Kaggle, kiểm tra CUDA, tên GPU, VRAM, tối thiểu 6.144 MiB trống, phép nhân ma trận thật trên CUDA và chữ ký tập nhãn trước khi train. Dừng nếu thiếu GPU. Không tự động chuyển sang CPU. Các giá trị này là cấu hình thử nghiệm, giới hạn dịch vụ thực tế còn phụ thuộc tài khoản.
 - Fine-tune YOLOv8n với một lớp `person`. Giữ cố định 10 lớp đầu, 640 px, batch 8, AdamW, lr0 0,001, tối đa 20 epoch, patience 5, tắt mosaic cho 5 epoch cuối, seed 9027, deterministic, workers 0, FP32. Tham số đầy đủ được lưu vào `args.yaml`. Ghi nhận phiên bản CUDA, PyTorch, OpenCV và Ultralytics. Có thể khác biệt số học giữa các máy.
 - Đọc trạng thái mỗi 60 giây, tối đa 150 lượt và giới hạn theo thời gian. HTTP 401 là lỗi xác thực, 403 cần kiểm tra quyền tài nguyên hoặc chính sách tài khoản. Các lệnh đọc gặp 429/5xx được thử lại tối đa hai lần. Với 429 cần kiểm tra giới hạn tốc độ và quota. Tôn trọng `Retry-After` dạng số giây hoặc ngày HTTP, dừng nếu giá trị không hợp lệ hoặc vượt 60 giây. Lệnh tạo job chỉ gửi một lần để tránh nhân đôi lượt chạy.
-- Nếu mất kết nối sau khi gửi, dùng `collect` trên đúng phiên bản. Tệp thô nằm trong `.cache/cp09/downloads/`, không commit log thô. Sau khi xác minh, `models/cp09/<run>/` chứa `best.pt`, `last.pt`, `results.csv`, `args.yaml`, `audit.json`, `samples.json`, `metrics.json` và `manifest.json`. Manifest ghi nguồn, giấy phép dữ liệu, cấu hình, kích thước và SHA-256. Chỉ nạp checkpoint do job riêng đã xác minh tạo ra.
+- Nếu mất kết nối sau khi gửi, kiểm tra `.cache/cp09/submissions/<run>/`. Tệp `intent.json` chỉ ghi ý định gửi. Khi đã có `accepted.json`, dùng `collect` trên đúng phiên bản. Nếu chưa nhận phản hồi thì xác minh trạng thái job trước khi gửi lại. Tệp thô nằm trong `.cache/cp09/downloads/`, không commit log thô. Sau khi xác minh, `models/cp09/<run>/` chứa `best.pt`, `last.pt`, `results.csv`, `args.yaml`, `audit.json`, `samples.json`, `gpu-smoke.json`, `metrics.json` và `manifest.json`. Manifest ghi nguồn, giấy phép, cấu hình, kích thước, SHA-256 và trạng thái chưa phê duyệt. Chỉ nạp checkpoint do job riêng đã xác minh tạo ra.
+- Khi train, Ultralytics lưu tệp đang chạy tại `fit/` trong thư mục đầu ra của job, có bản định kỳ mỗi 5 epoch. Nếu Kaggle trả về đầu ra sau khi phiên lỗi, `collect` giữ phần có thể tải xuống cùng `partial.json`, không đưa phần đó vào `models/`. Cần xác minh checkpoint có trạng thái optimizer và epoch phù hợp trước khi khôi phục. Nếu dịch vụ không giữ đầu ra thì không thể bảo đảm phục hồi. Không có cơ chế tự chạy lại training khi phiên lỗi.
 - Cảnh báo overfit khi ở epoch cuối, loss train thấp hơn, loss validation cao hơn và mAP50–95 thấp hơn so với epoch tốt nhất theo mAP50–95. Dưới ba epoch trả về `null`. Luôn đọc toàn bộ đường cong trong CSV trước khi kết luận.
 
 ```powershell

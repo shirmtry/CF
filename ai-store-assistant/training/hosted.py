@@ -23,7 +23,7 @@ def launch(run, files):
                         '--no-input', '--retries', '2', '--quiet', '--no-deps', '--target', str(packages),
                         'ultralytics==8.4.262', 'ultralytics-thop==2.2.7', 'ultralytics-platform==0.2.24',
                         'httpx2==2.18.2', 'httpcore2==2.18.2', 'truststore==0.10.5', 'h11==0.16.0',
-                        'idna==3.23', 'anyio==4.16.0', 'nvidia-ml-py==13.620.70'],
+                        'idna==3.22', 'anyio==4.16.0', 'nvidia-ml-py==13.620.70'],
                        check=True, timeout=420, cwd=root)
         sys.path[:0] = [str(root), str(packages)]
         os.environ.update(YOLO_CONFIG_DIR=str(root / 'settings'), YOLO_AUTOINSTALL='false',
