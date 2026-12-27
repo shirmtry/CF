@@ -1,0 +1,6 @@
+/cache/
+/tools/python311/
+/tools/ffmpeg/
+/tools/*.zip
+/tools/*.sha256
+/.tmp/

@@ -1,12 +1,42 @@
-# CP00 — Khảo sát Windows
+# Môi trường — Environment Report (CP00 → CP01)
 
-Phiên 2026-12-27, thư mục được cấp D:\CF, đích D:\CF\ai-store-assistant. Trước khi tạo, kiểm tra đường dẫn bằng trình sửa file cho thấy thư mục dự án chưa tồn tại, không tìm thấy .git tại gốc. Không ghi đè dự án cũ. Chưa liệt kê toàn bộ ổ đĩa.
+Workspace: `D:\CF`. Project: `D:\CF\ai-store-assistant`. Tất cả môi trường và cache được cài riêng trên ổ `D:`; không sử dụng Python/FFmpeg trên `C:`, không dùng Linux/WSL/Docker.
 
-|Hạng mục|Kết quả ban đầu|
+## CP00 — Khảo sát ban đầu (trước khôi phục)
+
+- `D:\CF\ai-store-assistant` chỉ có `.gitattributes`, `.gitignore`, `reports/blockers.md`, `reports/environment-report.md`.
+- Không có `.git`, không có mã nguồn, không có `.venv`.
+- Remote xác định qua GitHub CLI (`shirmtry`): `https://github.com/shirmtry/CF` (public, nhánh `main`).
+- Không có URL/credentials camera, POS, Telegram.
+
+## CP01 — Môi trường đã cài và xác minh
+
+| Hạng mục | Giá trị đã xác minh |
 |---|---|
-|PowerShell, dung lượng D, Python, Git, FFmpeg|NOT_VERIFIABLE do chưa được phép nạp chương trình hệ thống ngoài D|
-|NVIDIA, driver, CUDA|NOT_VERIFIABLE|
-|GitHub|BLOCKED. Không có URL xác nhận hoặc kết nối GitHub trong phiên|
-|Cache, temp, runtime|Dự kiến trong .local của dự án, môi trường .venv|
-|Linux, WSL, Docker|Không sử dụng|
-|Ổ C|Không chỉ định truy cập. Không có giám sát I/O hệ điều hành để xác nhận tuyệt đối|
+| Python | `3.11.9` (tags/v3.11.9:de54cf5, Apr 2 2024) 64-bit, Windows-native |
+| Python base | `D:\CF\tools\python311\tools\python.exe`, prefix `D:\CF\tools\python311\tools` |
+| Nguồn Python | Gói NuGet chính thức của Python Software Foundation: `https://www.nuget.org/api/v2/package/python/3.11.9` |
+| SHA-256 gói Python | `9283876D58C017E0E846F95B490DA3BCA0FC0A6EE1134B2870677CFB7EEC3C67` |
+| Virtualenv | `D:\CF\ai-store-assistant\.venv\Scripts\python.exe`, prefix `D:\CF\ai-store-assistant\.venv` |
+| pip | `26.3.1` (trong `.venv`); `pip cache dir` = `D:\CF\cache\pip` |
+| pip config | `PIP_CONFIG_FILE=D:\CF\tools\pip.ini`; cache-dir `D:/CF/cache/pip`, timeout 60, retries 2 |
+| Biến môi trường | `D:\CF\tools\env.ps1`: `TEMP/TMP` → project `.cache\tmp`, `HF_HOME`, `TORCH_HOME`, `YOLO_CONFIG_DIR`, `MPLCONFIGDIR`, `XDG_CACHE_HOME`, `PYTHONPYCACHEPREFIX` đều trên `D:\CF\cache` |
+| FFmpeg | `9.1-essentials_build-www.gyan.dev`; `D:\CF\tools\ffmpeg\bin\ffmpeg.exe` |
+| Nguồn FFmpeg | `https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip` (portable Windows build) |
+| SHA-256 FFmpeg | Expected = Actual = `b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd` |
+| YOLO backend | `ultralytics 8.4.262`, `torch 2.16.0+cpu`, `torchvision 0.29.2` |
+| YOLO weights | `D:\CF\ai-store-assistant\models\yolov8n.pt` (tải từ `ultralytics/assets` v8.3.0) |
+| Kiểm chứng YOLO | Ảnh mẫu `bus.jpg`: 6 detection, 4 person (class 0), classes `[0, 5, 11]` |
+| Ultralytics settings | `D:\CF\cache\ultralytics\Ultralytics\settings.json`; `runs_dir`, `weights_dir`, `datasets_dir` đều trên `D:` |
+| OpenCV / NumPy / SciPy | `opencv-python 5.1.0.95`, `numpy 2.4.6`, `scipy 1.17.1` |
+| FastAPI stack | `fastapi 0.168.5`, `uvicorn 0.58.0`, `pydantic 2.14.4`, `httpx 0.29.0`, `python-multipart 0.0.37` |
+| Test | `pytest 9.2.0` |
+| CUDA / GPU | `torch.cuda.is_available() == False` (CPU-only). Chưa kiểm tra phần cứng NVIDIA. |
+| Git | Git for Windows `2.52.0.windows.1`; repo tại `D:\CF\.git`; remote `origin` = `https://github.com/shirmtry/CF.git` |
+| GitHub CLI | Đăng nhập `shirmtry` (keyring), scope có `repo` |
+| Dữ liệu nhạy cảm | Không có token/secret trong repo; chỉ dùng biến môi trường/`.env` (ignored) |
+
+## Ghi chú giới hạn
+
+- Quy tắc cấm ổ `C:` được áp dụng cho dữ liệu dự án: không đọc/ghi file dự án, không dùng Python/FFmpeg trên `C:`. PowerShell/Git/GitHub CLI là công cụ hệ thống được phép; tiến trình công cụ có thể tự ghi log/cache nội bộ ngoài tầm kiểm soát.
+- `requirements.lock.txt` ghi lại phiên bản chính xác đã cài trong `.venv`.
