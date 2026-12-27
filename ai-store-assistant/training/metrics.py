@@ -31,7 +31,7 @@ def validate(model, data, output, cfg, device, *, retail=False):
     return dict(zip(('precision', 'recall', 'mAP50', 'mAP50-95'), values))
 
 
-def measure(model, data, cfg, device):
+def measure(model, data, cfg, device, *, wide=False):
     import torch
     gpu = device != 'cpu'
     process = psutil.Process()
@@ -39,7 +39,7 @@ def measure(model, data, cfg, device):
     if len(paths) != load_json(data / 'audit.json')['splits']['val']['images']:
         raise ValueError('Incomplete validation set')
     args = dict(imgsz=cfg['imgsz'], device=device, classes=[0], conf=cfg['conf'],
-                iou=cfg['iou'], half=False, verbose=False, rect=False)
+                iou=cfg['iou'], half=False, verbose=False, rect=wide)
     for _ in range(cfg['warmup']):
         model.predict(cv2.imread(str(paths[0])), **args)
     if gpu:
@@ -71,7 +71,7 @@ def measure(model, data, cfg, device):
                 peak_torch_allocated_mib=round(torch.cuda.max_memory_allocated() / 2**20, 2) if gpu else None)
 
 
-def benchmark(weights, data, out, cfg, device, *, baseline):
+def benchmark(weights, data, out, cfg, device, *, baseline, wide=False):
     import torch
     import ultralytics
     if ultralytics.__version__ != cfg['ultralytics']:
@@ -81,7 +81,8 @@ def benchmark(weights, data, out, cfg, device, *, baseline):
     result = dict(file=weights.name, sha256=digest(weights), bytes=weights.stat().st_size,
                   person_class=0, classes=len(model.names), synthetic=True, device=device,
                   torch=torch.__version__, ultralytics=ultralytics.__version__)
-    result['inference'] = measure(model, data, cfg, device)
+    # Static ONNX uses its exported size. Keep square PT validation as a fixed reference.
+    result['inference'] = measure(model, data, cfg, device, wide=wide)
     result['validation'] = validate(model, data, out, cfg, device)
     if device == 'cpu':
         result['retail_holdout'] = validate(model, data, out, cfg, device, retail=True)

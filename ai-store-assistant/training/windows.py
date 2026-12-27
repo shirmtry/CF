@@ -82,7 +82,7 @@ def integration(weights, out, cfg):
                 events=events, verified_snapshots=len(evidence), simulated_pos_findings=r.findings_count)
 
 
-def export(pt, data, baseline, cfg):
+def export(pt, data, baseline, cfg, wide=False):
     import onnx
     import onnxruntime as ort
     import torch
@@ -90,17 +90,18 @@ def export(pt, data, baseline, cfg):
     model = YOLO(str(pt), task='detect')
     verify_model(model, baseline=baseline)
     size = cfg['imgsz']
-    path = Path(model.export(format='onnx', imgsz=size, opset=17, simplify=False,
+    height = 384 if wide else size
+    path = Path(model.export(format='onnx', imgsz=(height, size), opset=17, simplify=False,
                              dynamic=False, nms=False, device='cpu'))
     onnx.checker.check_model(str(path))
     session = ort.InferenceSession(str(path), providers=['CPUExecutionProvider'])
     inputs = session.get_inputs()
-    shape = [1, len(model.names) + 4, 8400]
+    shape = [1, len(model.names) + 4, sum((height // s) * (size // s) for s in (8, 16, 32))]
     if (session.get_providers() != ['CPUExecutionProvider'] or len(inputs) != 1
-            or inputs[0].shape != [1, 3, size, size] or session.get_outputs()[0].shape != shape):
+            or inputs[0].shape != [1, 3, height, size] or session.get_outputs()[0].shape != shape):
         raise ValueError('Unexpected ONNX contract')
     image = cv2.imread(str(sorted((data / 'images/val').glob('*.jpg'))[0]))
-    rgb = cv2.resize(image, (size, size))[:, :, ::-1]
+    rgb = cv2.resize(image, (size, height))[:, :, ::-1]
     arr = np.ascontiguousarray(rgb.transpose(2, 0, 1)[None], dtype=np.float32) / 255
     actual = session.run(None, {inputs[0].name: arr})[0]
     with torch.inference_mode():
@@ -117,6 +118,7 @@ def main():
     parser.add_argument('dataset', type=tag)
     parser.add_argument('run', type=tag)
     parser.add_argument('--candidate', type=tag, help='Verified private Kaggle run ID')
+    parser.add_argument('--wide', action='store_true', help='Export 384x640 for 16:9 video')
     parser.add_argument('--worker', choices=['pt', 'onnx'], help=argparse.SUPPRESS)
     args = parser.parse_args()
     data = CACHE / args.dataset / 'dataset'
@@ -125,7 +127,9 @@ def main():
     out = REPORTS / args.run
     src, expected = ROOT / 'models/yolov8n.pt', BASELINE_SHA
     if args.candidate:
+        from training.submission import verify_output
         src = MODELS / args.candidate / 'best.pt'
+        verify_output(src.parent, args.candidate, cfg)
         manifest = load_json(src.parent / 'manifest.json')
         if manifest['run'] != args.candidate or manifest['config'] != cfg:
             raise ValueError('Wrong candidate or config')
@@ -139,7 +143,7 @@ def main():
         weights = pt.with_suffix('.' + args.worker)
         if digest(weights) != load_json(out / 'hashes.json')[args.worker]:
             raise ValueError('Export changed')
-        result = benchmark(weights, data, work, cfg, 'cpu', baseline=not args.candidate)
+        result = benchmark(weights, data, work, cfg, 'cpu', baseline=not args.candidate, wide=args.wide)
         result['integration'] = integration(weights, CACHE / 'integration' / args.run / args.worker, cfg)
         save_json(work / 'results.json', result)
         return
@@ -147,10 +151,11 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     model_dir.mkdir(parents=True, exist_ok=False)
     shutil.copyfile(src, pt)
-    info = export(pt, data, not args.candidate, cfg)
+    info = export(pt, data, not args.candidate, cfg, args.wide)
     save_json(out / 'hashes.json', dict(pt=expected, onnx=digest(pt.with_suffix('.onnx'))))
     result = dict(run=args.run, candidate_run=args.candidate, samples_sha256=audit['samples_sha256'],
-                  platform=sys.platform, python=sys.version.split()[0], onnx_check=info, config=cfg)
+                  platform=sys.platform, python=sys.version.split()[0], onnx_check=info, config=cfg,
+                  wide=args.wide)
     for kind in ('pt', 'onnx'):
         # Fresh process for each backend to keep memory measurements independent.
         subprocess.run([sys.executable, '-m', 'training.windows', *sys.argv[1:], '--worker', kind],

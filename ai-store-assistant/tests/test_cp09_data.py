@@ -83,3 +83,23 @@ def test_reviewed_splits_and_cpu_evidence():
         assert result[fmt]['integration']['verified_snapshots'] > 0
         assert result[fmt]['integration']['simulated_pos_findings'] > 0
         assert result[fmt]['validation'] == pytest.approx(result['pt']['validation'], abs=1e-4)
+
+
+def test_wide_onnx_export_and_repeatability():
+    reports = ROOT / 'reports/cp09'
+    wide = load_json(reports / 'windows-wide.json')
+    square = load_json(reports / 'windows-baseline.json')
+    timings = load_json(reports / 'windows-repeat.json')
+    assert wide['samples_sha256'] == square['samples_sha256'] == timings['samples_sha256']
+    assert wide['onnx_check']['provider'] == 'CPUExecutionProvider'
+    assert wide['onnx_check']['input'] == [1, 3, 384, 640]
+    assert wide['onnx_check']['output'] == [1, 84, 5040]
+    assert wide['pt']['sha256'] == square['pt']['sha256'] == BASELINE_SHA
+    assert wide['pt']['integration'] == wide['onnx']['integration']
+    assert len(timings['repeats']) == 2
+    for repeat in timings['repeats']:
+        assert {row['model'] for row in repeat} == {'pt', 'wide', 'square'}
+        for row in repeat:
+            backend = {'pt': wide['pt'], 'wide': wide['onnx'], 'square': square['onnx']}[row['model']]
+            assert row['person_detections'] == backend['inference']['person_detections']
+            assert row['frames'] == 144 and row['p95_ms'] >= row['p50_ms'] > 0
