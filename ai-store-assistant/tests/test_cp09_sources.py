@@ -10,12 +10,12 @@ def test_locked_sources_use_only_public_train_val_and_test(monkeypatch, tmp_path
     urls = []
     monkeypatch.setattr(sources, 'fetch', lambda url, *_: urls.append(url))
     sources.download(lock, tmp_path, include_test=False)
-    assert len(urls) == 12 and all('/test/' not in url for url in urls)
+    assert len(urls) == 13 and all('/test/' not in url for url in urls)
     assert all(url.startswith(sources.HF + '/resolve/' + lock['revision']) for url in urls)
     lock['files'] = {'../data/private.mp4': {}}
     with pytest.raises(ValueError):
         sources.download(lock, tmp_path)
-    assert len(urls) == 12
+    assert len(urls) == 13
 
 
 def test_fail_closed_on_changed_cache(tmp_path):

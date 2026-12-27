@@ -1,0 +1,6 @@
+# Additional wheels installed into D:/CF/cache/cp09/onnx, alongside the locked CP08 environment.
+onnx==1.24.0
+onnxruntime==1.32.0
+ml_dtypes==0.7.0
+flatbuffers==26.12.11
+protobuf==7.37.1

@@ -42,6 +42,10 @@
       "bytes": 142815015,
       "sha256": "9958fd1027eb22e82e6b019cd59cec1f1ffcb8f60f295f6d0b4cedbf07af3e54"
     },
+    "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4": {
+      "bytes": 232666878,
+      "sha256": "d41dc37d680d9b1fc9c6467dd77d842a555d55ff469a2c0329faae9b7a06cdcf"
+    },
     "MTMC_Tracking_2024/val/scene_041/ground_truth.txt": {
       "bytes": 69702246,
       "sha256": "4cefe073422690d6aa13cd5f41885fc46006b5d3e0b80d46d6aada5db466b5bb"
@@ -57,6 +61,10 @@
     "MTMC_Tracking_2024/test/scene_072/camera_0655/video.mp4": {
       "bytes": 154684857,
       "sha256": "067f5449ad07c8cd8f625668eee85ea0adf433602e2cfc13df386d203018996d"
+    },
+    "MTMC_Tracking_2024/test/scene_072/camera_0656/video.mp4": {
+      "bytes": 281368181,
+      "sha256": "9dea9a6e7e3546da912c930cf29f523a61bf21db06b3668dde161d38f2a7c93c"
     },
     "MTMC_Tracking_2024/test/scene_072/ground_truth.txt": {
       "bytes": 77287881,

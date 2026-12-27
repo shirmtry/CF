@@ -1,0 +1,114 @@
+{
+  "attribution": "NVIDIA, Physical AI Smart Spaces, MTMC_Tracking_2024",
+  "cross_split_dhash_256_distance_le_4": 0,
+  "exact_duplicates": 0,
+  "groups": [
+    {
+      "camera": "0655",
+      "frames": 24,
+      "persons": 27,
+      "scene": "072",
+      "split": "test",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0656",
+      "frames": 24,
+      "persons": 235,
+      "scene": "072",
+      "split": "test",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0001",
+      "frames": 96,
+      "persons": 741,
+      "scene": "001",
+      "split": "train",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0097",
+      "frames": 96,
+      "persons": 818,
+      "scene": "011",
+      "split": "train",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0210",
+      "frames": 96,
+      "persons": 627,
+      "scene": "023",
+      "split": "train",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0316",
+      "frames": 96,
+      "persons": 1118,
+      "scene": "036",
+      "split": "train",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0363",
+      "frames": 48,
+      "persons": 178,
+      "scene": "041",
+      "split": "val",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0364",
+      "frames": 48,
+      "persons": 483,
+      "scene": "041",
+      "split": "val",
+      "video_frames": 23994
+    },
+    {
+      "camera": "0457",
+      "frames": 48,
+      "persons": 83,
+      "scene": "052",
+      "split": "val",
+      "video_frames": 23994
+    }
+  ],
+  "license": "CC-BY-4.0",
+  "names": [
+    "person"
+  ],
+  "opencv": "5.1.0",
+  "revision": "d38193be60906679124732a4be9a6516821e2bed",
+  "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+  "source": "https://huggingface.co/datasets/nvidia/PhysicalAI-SmartSpaces",
+  "splits": {
+    "test": {
+      "clipped_1px": 29,
+      "images": 48,
+      "persons": 262,
+      "reviewed_backgrounds": 5,
+      "small_area_at_imgsz": 107,
+      "within_split_similar_pairs": 1
+    },
+    "train": {
+      "clipped_1px": 471,
+      "images": 384,
+      "persons": 3304,
+      "reviewed_backgrounds": 0,
+      "small_area_at_imgsz": 667,
+      "within_split_similar_pairs": 1
+    },
+    "val": {
+      "clipped_1px": 103,
+      "images": 144,
+      "persons": 744,
+      "reviewed_backgrounds": 9,
+      "small_area_at_imgsz": 341,
+      "within_split_similar_pairs": 2
+    }
+  },
+  "synthetic": true
+}
