@@ -20,6 +20,19 @@ Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.j
 
 Không lưu thông tin xác thực mới. Mã tạo job, kiểm tra GPU, xác minh tệp và xử lý lỗi đã được kiểm thử ngoại tuyến. Chưa xác minh việc thực thi từ đầu đến cuối trên hạ tầng Kaggle. Tiếp tục từ bước `check` sau khi có tệp JSON hợp lệ tại đúng đường dẫn được phép. Không gửi khóa trong chat.
 
+### CP09-E · Kiểm tra tài khoản ngày 27/12/2026
+
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| Credential file exists | FAIL | `Test-Path -LiteralPath`, `Get-Item -Force` và lệnh `check` đều báo thiếu tệp được phép |
+| JSON structure | FAIL | Thiếu đầu vào để kiểm tra. Chưa kết luận về cú pháp |
+| API authentication | FAIL | Dừng trước khi gửi yêu cầu. Không có phản hồi HTTP trong lần này |
+| Kaggle account accessible | FAIL | Chưa thể xác minh tài khoản, không có bằng chứng bị khóa |
+| GPU availability | NOT_VERIFIABLE | Chưa cấp runtime, chưa có phép tính CUDA |
+| GPU quota availability | NOT_VERIFIABLE | Chưa gọi được `quota_view` |
+
+FAIL ở ba bước phụ thuộc tệp nghĩa là chưa vượt qua bước bắt buộc. CLI `--version` đã chạy thành công. Sau khi thoát, hai biến xác thực đều trống. 37/37 test CP09 PASS trong 1,64 giây, gồm kiểm tra redaction, xử lý HTTP 401/403/429/5xx và quota thiếu, bằng 0 hoặc còn thời gian. Các test tài khoản dùng dữ liệu giả lập trong bộ nhớ. Bằng chứng tại `.cache/cp09/check-3cfe8383b2/`.
+
 ## Nguồn dữ liệu và giới hạn
 
 CP08 có `models/yolov8n.pt`, ảnh mẫu để kiểm tra chạy thật và dữ liệu thử nghiệm cục bộ. Không có bộ train/validation được gán nhãn kèm quyền sử dụng phù hợp. Không sử dụng evidence hay POS nội bộ.

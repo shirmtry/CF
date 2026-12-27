@@ -14,6 +14,8 @@ Cập nhật: 2026-12-27 (UTC).
 
 ## Đang mở (OPEN)
 
+- **CP09-E · BLOCKED tại bước xác thực**. Ngày 27/12/2026 Windows báo thiếu `C:\.kaggle\kaggle.json`. Script đã sửa đường dẫn và dừng trước khi gọi API. HTTP 401 của lần trước không cho biết quota hiện tại. Quyền GPU, loại GPU, VRAM, quota và giới hạn phiên đều chưa xác minh. Chưa có run hay model mới. Khi tệp đã có, dùng [hướng dẫn kiểm tra](../training/README.md) và xem [bảng trạng thái](cp09/README.md).
+
 - **Hiệu năng CPU chưa ổn định**. `torch.cuda.is_available() == False`. Sau lần CP06 đo 10 frame (p95 88,9 ms), ba lần CP08 đo 60 frame lần lượt đạt p95 61,328 / 36,848 / 33,584 ms. Lần CP08 đầu **FAIL** mốc 50 ms. Hai lần sau dưới ngưỡng trên dữ liệu mô phỏng. Chưa đo tải video cửa hàng hay nhiều camera. Xem [benchmark](benchmark-results.md#cp08-e-windows-verification).
 - **Không có dữ liệu thật** — Chưa được cấp camera/RTSP stream, file POS thật hay Telegram bot token/chat ID. Adapter đã sẵn sàng; kiểm thử dùng dữ liệu mô phỏng/mock. Demo đánh dấu rõ `simulation: true`.
 - **Bảo vệ tại nơi triển khai**. SQLite và backup chứa URI camera đầy đủ. Phân quyền Windows, mã hóa lưu trữ, TLS, giới hạn kích thước luồng HTTP và quy trình lưu/xóa dữ liệu cần được xác minh tại cửa hàng. Xem [đánh giá quyền riêng tư](security-privacy-review.md).

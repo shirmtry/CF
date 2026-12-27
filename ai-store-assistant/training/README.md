@@ -55,7 +55,7 @@ Dùng cùng phiên bản CP08, OpenCV 5.1.0.95 và ảnh đã xác minh. Nếu b
 
 ## Khi đã có tệp xác thực hợp lệ
 
-Chỉ dùng `C:\.kaggle\kaggle.json` dạng JSON có hai trường chuỗi `username` và `key`. Dùng phiên bản script từ CP09-E trở đi. Phiên bản ở CP09-D dùng đường dẫn cũ và không được chạy. Dữ liệu xác thực chỉ tồn tại trong bộ nhớ tiến trình và các biến được xóa trong `finally`. Không chép tệp, truyền khóa qua tham số, đăng nhập tương tác, dùng thư mục Kaggle mặc định hay đưa thông tin tài khoản vào notebook. Khi thiếu tệp, dừng phần Kaggle.
+Chỉ dùng `C:\.kaggle\kaggle.json` dạng JSON có hai trường chuỗi `username` và `key`. Dùng phiên bản script từ CP09-E trở đi. Phiên bản ở CP09-D dùng đường dẫn cũ và không được chạy. PowerShell tạo profile trống riêng trên D. Chỉ tiến trình Python đọc tệp và đặt biến xác thực, sau đó xóa chúng trong `finally`. Không chép tệp, truyền khóa qua tham số, đăng nhập tương tác, dùng thư mục Kaggle mặc định hay đưa thông tin tài khoản vào notebook. Khi thiếu tệp, dừng phần Kaggle.
 
 ```powershell
 & .\scripts\cp09-kaggle.ps1 -Action check
@@ -70,7 +70,7 @@ Chỉ thực hiện lệnh kế tiếp khi đã xác thực và muốn sử dụ
 - SDK nhận mã Python và cấu hình theo danh sách cố định trong `submission.py`. Chỉ gửi mã và metadata cần thiết để tạo job riêng tư. Kernel cần Internet để lấy gói Python, trọng số gốc và nguồn công khai theo hash. Không gắn nguồn dữ liệu của tài khoản. Tập retail test không được tải vào job.
 - Yêu cầu T4 và 7.200 giây. Kiểm tra quota trước khi gửi. Trên Kaggle, kiểm tra CUDA, tên GPU, VRAM, tối thiểu 6.144 MiB trống và chữ ký tập nhãn trước khi train. Dừng nếu thiếu GPU. Không tự động chuyển sang CPU. Các giá trị này là cấu hình thử nghiệm, giới hạn dịch vụ thực tế còn phụ thuộc tài khoản.
 - Fine-tune YOLOv8n với một lớp `person`. Giữ cố định 10 lớp đầu, 640 px, batch 8, AdamW, lr0 0,001, tối đa 20 epoch, patience 5, tắt mosaic cho 5 epoch cuối, seed 9027, deterministic, workers 0, FP32. Tham số đầy đủ được lưu vào `args.yaml`. Ghi nhận phiên bản CUDA, PyTorch, OpenCV và Ultralytics. Có thể khác biệt số học giữa các máy.
-- Đọc trạng thái mỗi 60 giây, tối đa 150 lượt và giới hạn theo thời gian. Các lệnh đọc gặp 429/503 được thử lại tối đa hai lần. Dừng nếu `Retry-After` không phải số giây hoặc vượt 60 giây. Lệnh tạo job chỉ gửi một lần để tránh nhân đôi lượt chạy.
+- Đọc trạng thái mỗi 60 giây, tối đa 150 lượt và giới hạn theo thời gian. HTTP 401 là lỗi xác thực, 403 cần kiểm tra quyền tài nguyên hoặc chính sách tài khoản. Các lệnh đọc gặp 429/5xx được thử lại tối đa hai lần. Với 429 cần kiểm tra giới hạn tốc độ và quota. Tôn trọng `Retry-After` dạng số giây hoặc ngày HTTP, dừng nếu giá trị không hợp lệ hoặc vượt 60 giây. Lệnh tạo job chỉ gửi một lần để tránh nhân đôi lượt chạy.
 - Nếu mất kết nối sau khi gửi, dùng `collect` trên đúng phiên bản. Tệp thô nằm trong `.cache/cp09/downloads/`, không commit log thô. Sau khi xác minh, `models/cp09/<run>/` chứa `best.pt`, `last.pt`, `results.csv`, `args.yaml`, `audit.json`, `samples.json`, `metrics.json` và `manifest.json`. Manifest ghi nguồn, giấy phép dữ liệu, cấu hình, kích thước và SHA-256. Chỉ nạp checkpoint do job riêng đã xác minh tạo ra.
 - Cảnh báo overfit khi ở epoch cuối, loss train thấp hơn, loss validation cao hơn và mAP50–95 thấp hơn so với epoch tốt nhất theo mAP50–95. Dưới ba epoch trả về `null`. Luôn đọc toàn bộ đường cong trong CSV trước khi kết luận.
 

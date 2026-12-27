@@ -6,16 +6,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\cp09-env.ps1"
-$authFile = 'C:\kaggle\kaggle.json'
-if (![IO.File]::Exists($authFile)) { throw 'BLOCKED - Kaggle JSON missing' }
+# Keep the SDK's automatic token and profile lookups in a new, empty D: directory.
+$profileDir = Join-Path $cp09 ('kaggle\session-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $profileDir | Out-Null
+$env:USERPROFILE = $profileDir
+$env:HOME = $profileDir
+$env:HOMEPATH = $profileDir.Substring(2)
+$env:KAGGLE_CONFIG_DIR = $profileDir
 try {
-    try { $auth = [IO.File]::ReadAllText($authFile) | ConvertFrom-Json -ErrorAction Stop }
-    catch { throw 'BLOCKED - unreadable or invalid Kaggle JSON' }
-    if ($auth.username -isnot [string] -or $auth.key -isnot [string] -or
-        !$auth.username.Trim() -or !$auth.key.Trim()) { throw 'BLOCKED - missing Kaggle fields' }
+    # Only the short-lived Python process reads the file and sets authentication variables.
     $env:PYTHONPATH = "$cp09\cli"
-    $env:KAGGLE_USERNAME = $auth.username.Trim()
-    $env:KAGGLE_KEY = $auth.key.Trim()
     if ($Action -eq 'collect') {
         if (!$RunId) { throw 'Collection requires a run ID' }
         & $python -m training.account collect $RunId $Version
@@ -24,8 +24,11 @@ try {
     }
     if ($LASTEXITCODE) { throw 'BLOCKED - Kaggle preflight failed' }
 } finally {
-    $auth = $null
     $env:KAGGLE_USERNAME = $null
     $env:KAGGLE_KEY = $null
     $env:PYTHONPATH = $null
+    $env:HOME = $cp09
+    $env:USERPROFILE = $cp09
+    $env:HOMEPATH = $cp09.Substring(2)
+    $env:KAGGLE_CONFIG_DIR = "$cp09\kaggle"
 }
