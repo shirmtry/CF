@@ -5,7 +5,10 @@ import logging
 import os
 from pathlib import Path
 import random
+import sys
 import time
+
+CONSOLE = sys.stdout
 
 
 def read_api(call):
@@ -28,12 +31,17 @@ def execute():
         raise RuntimeError('Use the Windows entry point')
     import kaggle
 
+    if kaggle.__version__ != '2.2.6':
+        raise RuntimeError('Unexpected Kaggle CLI version')
     gpu = read_api(kaggle.api.quota_view).gpu_quota
     if gpu is None:
         raise RuntimeError('GPU quota unavailable')
     remaining = max(0, (gpu.total_time_allowed - gpu.time_used).total_seconds())
     print(f'Kaggle CLI {kaggle.__version__}, account VERIFIED, GPU seconds remaining {remaining:.0f}',
-          file=CONSOLE)
+          file=CONSOLE, flush=True)
+    if sys.argv[1:] != ['check']:
+        from training.submission import dispatch
+        dispatch(kaggle.api, sys.argv[1:], remaining, read_api, CONSOLE)
 
 
 def main():
@@ -49,6 +57,4 @@ def main():
 
 
 if __name__ == '__main__':
-    import sys
-    CONSOLE = sys.stdout
     raise SystemExit(main())

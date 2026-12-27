@@ -1,4 +1,9 @@
 # Run in a separate PowerShell process. Never forward CLI stdout/stderr directly.
+param(
+    [ValidateSet('check', 'submit', 'collect')][string]$Action = 'check',
+    [ValidatePattern('^cp09-[a-f0-9]{12}$')][string]$RunId,
+    [ValidateRange(1, 1000000)][int]$Version = 1
+)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\cp09-env.ps1"
 $authFile = 'C:\kaggle\kaggle.json'
@@ -11,7 +16,12 @@ try {
     $env:PYTHONPATH = "$cp09\cli"
     $env:KAGGLE_USERNAME = $auth.username.Trim()
     $env:KAGGLE_KEY = $auth.key.Trim()
-    & $python -m training.account
+    if ($Action -eq 'collect') {
+        if (!$RunId) { throw 'Collection requires a run ID' }
+        & $python -m training.account collect $RunId $Version
+    } else {
+        & $python -m training.account $Action
+    }
     if ($LASTEXITCODE) { throw 'BLOCKED - Kaggle preflight failed' }
 } finally {
     $auth = $null
