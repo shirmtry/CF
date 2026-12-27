@@ -9,8 +9,6 @@ import shutil
 import sys
 import time
 
-from training.metrics import benchmark, verify_model
-from training.prepare import prepare
 from training.sources import ASSETS, BASELINE_SHA, ROOT, digest, download, fetch, load_json, save_json
 
 LABELS_SHA = '952be0ae3414ed446e4a7327e74d4f21b5651ce8485810eba8ebdbb6b8b50aec'
@@ -53,9 +51,12 @@ def gpu_info(cuda, cfg):
     if not cuda.is_available():
         raise RuntimeError('GPU required, no CPU fallback')
     free, total = cuda.mem_get_info(0)
-    if free < cfg['min_free_vram_mib'] * 2**20:
+    if not cfg['min_free_vram_mib'] * 2**20 <= free <= total:
         raise RuntimeError('Insufficient free GPU memory')
-    return dict(name=cuda.get_device_name(0), total_mib=round(total/2**20), free_mib=round(free/2**20))
+    name = cuda.get_device_name(0)
+    if not name or not name.strip():
+        raise RuntimeError('GPU model unavailable')
+    return dict(name=name, total_mib=round(total/2**20), free_mib=round(free/2**20))
 
 
 def smoke_test(torch, cfg):
@@ -78,21 +79,24 @@ def train_options(cfg, data, scratch):
                 cache=False, resume=False, amp=False, verbose=False, save_period=5)
 
 
-def run_job(run, destination):
+def run_job(run, destination, install_packages):
     import torch
-    import ultralytics
     if destination.as_posix() != '/kaggle/working':
         raise RuntimeError('Hosted Kaggle session required')
     start = time.monotonic()
     cfg = load_json(ROOT / 'configs/cp09.json')
     lock = load_json(ROOT / 'configs/cp09-sources.json')
-    if ultralytics.__version__ != cfg['ultralytics']:
-        raise ValueError('Ultralytics version mismatch')
     if (destination / 'fit').exists() or any((destination / f).exists() for f in (*FILES, 'manifest.json')):
         raise FileExistsError('Preserve previous run')
     smoke = smoke_test(torch, cfg)
     save_json(destination / 'gpu-smoke.json', smoke)
     print('CUDA smoke test PASS', smoke, flush=True)
+    install_packages(ROOT)
+    import ultralytics
+    from training.metrics import benchmark, verify_model
+    from training.prepare import prepare
+    if ultralytics.__version__ != cfg['ultralytics']:
+        raise ValueError('Ultralytics version mismatch')
     ultralytics.settings.update({key: False for key in (
         'sync', 'clearml', 'comet', 'dvc', 'mlflow', 'raytune', 'tensorboard', 'wandb')})
     data = ROOT / 'dataset'

@@ -50,11 +50,12 @@ def test_kaggle_bounded_read(status, delay, calls, monkeypatch):
 
 
 def test_only_approved_credential_file_and_valid_json(monkeypatch):
-    assert account.CREDENTIAL == Path(r'C:\.kaggle\kaggle.json')
+    assert account.CREDENTIAL == Path(r'C:\Users\dinht\.kaggle\kaggle.json')
     # The fixture stays in memory. Unit tests never access real account data.
     source = SimpleNamespace(lstat=lambda: SimpleNamespace(st_mode=stat.S_IFREG))
     monkeypatch.setattr(account, 'CREDENTIAL', source)
-    for raw in ('{', 'null', '[]', '{}', '{"key":1,"username":"x"}', '{"key":" ","username":"x"}'):
+    for raw in ('{', 'null', '[]', '{}', '{"key":1,"username":"x"}', '{"key":" ","username":"x"}',
+                '{"key":"abc","username":"a/b"}', '{"key":"a b","username":"x"}'):
         source.read_text = lambda **_: raw
         with pytest.raises(ValueError):
             account.credentials()
@@ -65,14 +66,50 @@ def test_only_approved_credential_file_and_valid_json(monkeypatch):
         account.credentials()
 
 
+@pytest.mark.parametrize('token', [False, True])
+def test_authentication_uses_one_process_method_without_cli_cache(monkeypatch, token):
+    for name in account.AUTH_ENV:
+        monkeypatch.delenv(name, raising=False)
+    console = StringIO()
+    monkeypatch.setattr(account, 'CONSOLE', console)
+    secret = ('KGAT_' if token else '') + 'a' * 32
+    def check(mine, page_size):
+        assert mine and page_size == 1
+        assert os.environ['KAGGLE_USERNAME'] == 'fixture'
+        assert os.environ.get('KAGGLE_API_TOKEN' if token else 'KAGGLE_KEY') == secret
+        assert ('KAGGLE_KEY' if token else 'KAGGLE_API_TOKEN') not in os.environ
+        assert api.config_values['token' if token else 'key'] == secret
+    api = SimpleNamespace(kernels_list=check)
+    monkeypatch.setattr(account, 'token_identity', lambda _: SimpleNamespace(active=True, username='fixture'))
+    monkeypatch.setattr(account, 'execute', lambda: account.authenticate(api, 'fixture', secret))
+    monkeypatch.setattr(account.logging, 'disable', lambda *_: None)
+    assert account.main() == 0
+    assert all(name not in os.environ for name in account.AUTH_ENV)
+    text = console.getvalue()
+    assert 'API authentication PASS' in text and 'Account access PASS' in text
+    assert secret not in text and 'fixture' not in text
+
+
+@pytest.mark.parametrize('active,user', [(False, 'fixture'), (True, 'someone-else')])
+def test_identity_must_match_before_kernels_access(monkeypatch, active, user, capsys):
+    monkeypatch.setattr(account, 'token_identity', lambda _: SimpleNamespace(active=active, username=user))
+    monkeypatch.setattr(account, 'execute', lambda: account.authenticate(None, 'fixture', 'KGAT_' + 'b'*32))
+    monkeypatch.setattr(account.logging, 'disable', lambda *_: None)
+    assert account.main() == 1
+    assert capsys.readouterr().out.strip() == 'BLOCKED - Kaggle ValueError'
+    assert all(name not in os.environ for name in account.AUTH_ENV)
+
+
 @pytest.mark.parametrize('seconds,expected', [(None, 'NOT_VERIFIABLE'), (0, 'FAIL'), (7200, 'PASS')])
 def test_quota_is_separate_from_authentication_and_hardware(monkeypatch, seconds, expected):
     console = StringIO()
     monkeypatch.setattr(account, 'CONSOLE', console)
-    gpu = None if seconds is None else SimpleNamespace(total_time_allowed=timedelta(seconds=seconds + 1),
-                                                       time_used=timedelta(seconds=1))
+    gpu = None if seconds is None else SimpleNamespace(total_time_allowed=timedelta(seconds=seconds + 61),
+                                                       time_used=timedelta(seconds=1),
+                                                       time_reserved=timedelta(seconds=60))
     assert account.check_account(SimpleNamespace(quota_view=lambda: SimpleNamespace(gpu_quota=gpu))) == seconds
-    assert 'authentication PASS, account accessible PASS, GPU NOT_VERIFIABLE' in console.getvalue()
+    assert 'GPU availability NOT_VERIFIABLE' in console.getvalue()
+    assert 'Runtime availability NOT_VERIFIABLE' in console.getvalue()
     assert f'GPU quota {expected}' in console.getvalue()
 
 

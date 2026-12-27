@@ -25,8 +25,9 @@ def kernel_source(run):
     files['configs/cp09.json'] = json.dumps(load_json(ROOT / 'configs/cp09.json'))
     launcher = (ROOT / 'training/hosted.py').read_text(encoding='utf-8')
     code = launcher + f'\nlaunch({run!r}, {files!r})\n'
-    if any(token and token in code for token in (os.environ.get('KAGGLE_KEY'), 'KAGGLE_USERNAME',
-                                                 'KAGGLE_API_TOKEN', 'kaggle.json', 'store_assistant/')):
+    if any(token and token in code for token in (os.environ.get('KAGGLE_KEY'), os.environ.get('KAGGLE_API_TOKEN'),
+                                                 'KAGGLE_USERNAME', 'KAGGLE_KEY', 'KAGGLE_API_TOKEN',
+                                                 'kaggle.json', 'store_assistant/')):
         raise ValueError('Unexpected content in submission')
     return code
 

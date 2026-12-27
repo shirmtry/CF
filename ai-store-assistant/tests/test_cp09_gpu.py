@@ -2,6 +2,7 @@ from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 import re
+import sys
 
 import pytest
 
@@ -24,6 +25,15 @@ def test_gpu_guard_no_cpu_fallback():
     cuda.mem_get_info = lambda _: (7*2**30, 8*2**30)
     cuda.get_device_name = lambda _: 'fixture'
     assert job.gpu_info(cuda, CFG)['free_mib'] == 7168
+
+
+def test_hosted_worker_stops_before_install_or_download_without_gpu(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)))
+    monkeypatch.setattr(type(tmp_path), 'as_posix', lambda _: '/kaggle/working')
+    monkeypatch.setattr(job, 'fetch', lambda *_: pytest.fail('unexpected download'))
+    with pytest.raises(RuntimeError, match='GPU required'):
+        job.run_job(RUN, tmp_path, lambda _: pytest.fail('unexpected installation'))
+    assert not list(tmp_path.iterdir())
 
 
 def test_smoke_requires_correct_computation_on_cuda():
@@ -100,6 +110,10 @@ def test_invalid_slug_and_unexpected_payload(monkeypatch):
     with pytest.raises(ValueError):
         submission.kernel_source('cp09-../../outside')
     monkeypatch.setenv('KAGGLE_KEY', 'training/prepare.py')
+    with pytest.raises(ValueError, match='Unexpected content'):
+        submission.kernel_source(RUN)
+    monkeypatch.delenv('KAGGLE_KEY')
+    monkeypatch.setenv('KAGGLE_API_TOKEN', 'training/metrics.py')
     with pytest.raises(ValueError, match='Unexpected content'):
         submission.kernel_source(RUN)
 
