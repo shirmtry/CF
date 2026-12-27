@@ -1,0 +1,996 @@
+"""SQLite persistence layer (stdlib sqlite3, WAL, repository methods)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from store_assistant.domain import (
+    SEVERITY_ORDER,
+    Alert,
+    AuditFinding,
+    Event,
+    EvidenceRecord,
+    PipelineResult,
+    PosItem,
+    PosTransaction,
+    VisitorSession,
+    Zone,
+    ensure_utc,
+    iso,
+    new_id,
+    utcnow,
+)
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS schema_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS stores (
+    store_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    address TEXT NOT NULL DEFAULT '',
+    timezone TEXT NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cameras (
+    camera_id TEXT PRIMARY KEY,
+    store_id TEXT NOT NULL REFERENCES stores(store_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    source_uri TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS zones (
+    zone_id TEXT PRIMARY KEY,
+    store_id TEXT NOT NULL REFERENCES stores(store_id) ON DELETE CASCADE,
+    camera_id TEXT NOT NULL REFERENCES cameras(camera_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    zone_type TEXT NOT NULL,
+    polygon_json TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#2563eb',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pipeline_runs (
+    run_id TEXT PRIMARY KEY,
+    store_id TEXT NOT NULL,
+    camera_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    frames_processed INTEGER NOT NULL DEFAULT 0,
+    detections INTEGER NOT NULL DEFAULT 0,
+    tracks INTEGER NOT NULL DEFAULT 0,
+    events INTEGER NOT NULL DEFAULT 0,
+    evidence_count INTEGER NOT NULL DEFAULT 0,
+    alerts_count INTEGER NOT NULL DEFAULT 0,
+    findings_count INTEGER NOT NULL DEFAULT 0,
+    metrics_json TEXT NOT NULL DEFAULT '{}',
+    errors_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS visitor_tracks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    store_id TEXT NOT NULL,
+    camera_id TEXT NOT NULL,
+    track_id INTEGER NOT NULL,
+    label TEXT NOT NULL DEFAULT 'person',
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    first_frame INTEGER NOT NULL,
+    last_frame INTEGER NOT NULL,
+    hits INTEGER NOT NULL DEFAULT 0,
+    avg_confidence REAL NOT NULL DEFAULT 0,
+    zones_json TEXT NOT NULL DEFAULT '[]',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    UNIQUE(run_id, camera_id, track_id)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT UNIQUE NOT NULL,
+    run_id TEXT,
+    store_id TEXT NOT NULL,
+    camera_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    frame_index INTEGER NOT NULL,
+    track_id INTEGER,
+    zone_id TEXT,
+    bbox_json TEXT,
+    confidence REAL,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS evidence (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    evidence_id TEXT UNIQUE NOT NULL,
+    run_id TEXT,
+    store_id TEXT NOT NULL,
+    camera_id TEXT NOT NULL,
+    track_id INTEGER,
+    event_type TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    frame_index INTEGER NOT NULL,
+    image_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS pos_transactions (
+    store_id TEXT NOT NULL,
+    transaction_id TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    cashier TEXT NOT NULL DEFAULT '',
+    register TEXT NOT NULL DEFAULT '',
+    payment_method TEXT NOT NULL DEFAULT '',
+    subtotal REAL NOT NULL DEFAULT 0,
+    discount REAL NOT NULL DEFAULT 0,
+    tax REAL NOT NULL DEFAULT 0,
+    total REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'completed',
+    currency TEXT NOT NULL DEFAULT 'VND',
+    raw_hash TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (store_id, transaction_id)
+);
+
+CREATE TABLE IF NOT EXISTS pos_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    store_id TEXT NOT NULL,
+    transaction_id TEXT NOT NULL,
+    sku TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    quantity REAL NOT NULL DEFAULT 0,
+    unit_price REAL NOT NULL DEFAULT 0,
+    line_total REAL NOT NULL DEFAULT 0,
+    FOREIGN KEY (store_id, transaction_id)
+        REFERENCES pos_transactions(store_id, transaction_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS audit_findings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id TEXT UNIQUE NOT NULL,
+    store_id TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    message TEXT NOT NULL,
+    transaction_id TEXT,
+    run_id TEXT,
+    camera_id TEXT,
+    track_id INTEGER,
+    evidence_id TEXT,
+    detected_at TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id TEXT UNIQUE NOT NULL,
+    store_id TEXT NOT NULL,
+    camera_id TEXT,
+    run_id TEXT,
+    rule TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    message TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    acknowledged_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_store_time ON events(store_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
+CREATE INDEX IF NOT EXISTS idx_events_track ON events(track_id);
+CREATE INDEX IF NOT EXISTS idx_tracks_run ON visitor_tracks(run_id);
+CREATE INDEX IF NOT EXISTS idx_tracks_store ON visitor_tracks(store_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_evidence_store_time ON evidence(store_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_findings_store ON audit_findings(store_id, detected_at);
+CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_pos_store_time ON pos_transactions(store_id, timestamp);
+"""
+
+
+def _dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+class Database:
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    @contextmanager
+    def connection(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.path), timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 5000")
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def init_schema(self) -> None:
+        with self.connection() as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(SCHEMA_SQL)
+            conn.execute(
+                "INSERT INTO schema_meta(key, value) VALUES('schema_version', '1') "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            )
+
+    # ------------------------------------------------------------------ stores/cameras
+    def upsert_store(
+        self,
+        store_id: str,
+        name: str | None = None,
+        address: str = "",
+        timezone_name: str = "Asia/Ho_Chi_Minh",
+    ) -> dict[str, Any]:
+        if not store_id or not store_id.strip():
+            raise ValueError("store_id must not be empty")
+        store_id = store_id.strip()
+        now = iso(utcnow())
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT INTO stores(store_id, name, address, timezone, created_at) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(store_id) DO UPDATE SET "
+                "name = COALESCE(excluded.name, stores.name), "
+                "address = CASE WHEN excluded.address != '' THEN excluded.address ELSE stores.address END, "
+                "timezone = excluded.timezone",
+                (store_id, name or store_id, address, timezone_name, now),
+            )
+            row = conn.execute("SELECT * FROM stores WHERE store_id=?", (store_id,)).fetchone()
+            return dict(row)
+
+    def ensure_store(self, store_id: str, name: str | None = None) -> dict[str, Any]:
+        if not store_id or not store_id.strip():
+            raise ValueError("store_id must not be empty")
+        store_id = store_id.strip()
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO stores(store_id, name, address, timezone, created_at) VALUES(?,?,?,?,?)",
+                (store_id, name or store_id, "", "Asia/Ho_Chi_Minh", iso(utcnow())),
+            )
+            row = conn.execute("SELECT * FROM stores WHERE store_id=?", (store_id,)).fetchone()
+            return dict(row)
+
+    def get_store(self, store_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM stores WHERE store_id=?", (store_id,)).fetchone()
+            return dict(row) if row else None
+
+    def list_stores(self) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute("SELECT * FROM stores ORDER BY store_id").fetchall()
+            return [dict(r) for r in rows]
+
+    def upsert_camera(
+        self,
+        camera_id: str,
+        store_id: str,
+        name: str | None = None,
+        source_uri: str = "",
+        location: str = "",
+    ) -> dict[str, Any]:
+        if not camera_id or not camera_id.strip():
+            raise ValueError("camera_id must not be empty")
+        camera_id = camera_id.strip()
+        self.ensure_store(store_id)
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT INTO cameras(camera_id, store_id, name, source_uri, location, created_at) VALUES(?,?,?,?,?,?) "
+                "ON CONFLICT(camera_id) DO UPDATE SET "
+                "store_id = excluded.store_id, "
+                "name = COALESCE(excluded.name, cameras.name), "
+                "source_uri = CASE WHEN excluded.source_uri != '' THEN excluded.source_uri ELSE cameras.source_uri END, "
+                "location = CASE WHEN excluded.location != '' THEN excluded.location ELSE cameras.location END",
+                (camera_id, store_id, name or camera_id, source_uri, location, iso(utcnow())),
+            )
+            row = conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+            return dict(row)
+
+    def ensure_camera(self, camera_id: str, store_id: str, name: str | None = None) -> dict[str, Any]:
+        self.ensure_store(store_id)
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO cameras(camera_id, store_id, name, source_uri, location, created_at) "
+                "VALUES(?,?,?,?,?,?)",
+                (camera_id, store_id, name or camera_id, "", "", iso(utcnow())),
+            )
+            row = conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+            return dict(row)
+
+    def get_camera(self, camera_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM cameras WHERE camera_id=?", (camera_id,)).fetchone()
+            return dict(row) if row else None
+
+    def list_cameras(self, store_id: str | None = None) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            if store_id:
+                rows = conn.execute(
+                    "SELECT * FROM cameras WHERE store_id=? ORDER BY camera_id", (store_id,)
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM cameras ORDER BY store_id, camera_id").fetchall()
+            return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------------ zones
+    def upsert_zone(self, zone: Zone) -> Zone:
+        self.ensure_store(zone.store_id)
+        self.ensure_camera(zone.camera_id, zone.store_id)
+        now = utcnow()
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT INTO zones(zone_id, store_id, camera_id, name, zone_type, polygon_json, color, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(zone_id) DO UPDATE SET store_id=excluded.store_id, camera_id=excluded.camera_id, "
+                "name=excluded.name, zone_type=excluded.zone_type, polygon_json=excluded.polygon_json, "
+                "color=excluded.color, updated_at=excluded.updated_at",
+                (
+                    zone.zone_id,
+                    zone.store_id,
+                    zone.camera_id,
+                    zone.name,
+                    zone.zone_type,
+                    _dumps([[float(x), float(y)] for x, y in zone.polygon]),
+                    zone.color,
+                    iso(zone.created_at or now),
+                    iso(now),
+                ),
+            )
+            row = conn.execute("SELECT * FROM zones WHERE zone_id=?", (zone.zone_id,)).fetchone()
+        return Zone.from_row(row)
+
+    def get_zone(self, zone_id: str) -> Zone | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM zones WHERE zone_id=?", (zone_id,)).fetchone()
+            return Zone.from_row(row) if row else None
+
+    def list_zones(self, store_id: str | None = None, camera_id: str | None = None) -> list[Zone]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if store_id:
+            clauses.append("store_id=?")
+            params.append(store_id)
+        if camera_id:
+            clauses.append("camera_id=?")
+            params.append(camera_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.connection() as conn:
+            rows = conn.execute(f"SELECT * FROM zones {where} ORDER BY store_id, camera_id, name", params).fetchall()
+            return [Zone.from_row(r) for r in rows]
+
+    def delete_zone(self, zone_id: str) -> bool:
+        with self.connection() as conn:
+            cur = conn.execute("DELETE FROM zones WHERE zone_id=?", (zone_id,))
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------------- runs
+    def upsert_run(self, result: PipelineResult) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT INTO pipeline_runs(run_id, store_id, camera_id, source, status, started_at, finished_at, "
+                "frames_processed, detections, tracks, events, evidence_count, alerts_count, findings_count, "
+                "metrics_json, errors_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(run_id) DO UPDATE SET status=excluded.status, finished_at=excluded.finished_at, "
+                "frames_processed=excluded.frames_processed, detections=excluded.detections, tracks=excluded.tracks, "
+                "events=excluded.events, evidence_count=excluded.evidence_count, alerts_count=excluded.alerts_count, "
+                "findings_count=excluded.findings_count, metrics_json=excluded.metrics_json, errors_json=excluded.errors_json",
+                (
+                    result.run_id,
+                    result.store_id,
+                    result.camera_id,
+                    result.source,
+                    result.status,
+                    iso(result.started_at),
+                    iso(result.finished_at),
+                    result.frames_processed,
+                    result.detections,
+                    result.tracks,
+                    result.events,
+                    result.evidence_count,
+                    result.alerts_count,
+                    result.findings_count,
+                    _dumps(result.metrics),
+                    _dumps(result.errors),
+                ),
+            )
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM pipeline_runs WHERE run_id=?", (run_id,)).fetchone()
+            return self._run_row(row) if row else None
+
+    def list_runs(self, store_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with self.connection() as conn:
+            if store_id:
+                rows = conn.execute(
+                    "SELECT * FROM pipeline_runs WHERE store_id=? ORDER BY started_at DESC, rowid DESC LIMIT ?",
+                    (store_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM pipeline_runs ORDER BY started_at DESC, rowid DESC LIMIT ?", (limit,)
+                ).fetchall()
+            return [self._run_row(r) for r in rows]
+
+    @staticmethod
+    def _run_row(row: sqlite3.Row) -> dict[str, Any]:
+        data = dict(row)
+        data["metrics"] = json.loads(data.pop("metrics_json") or "{}")
+        data["errors"] = json.loads(data.pop("errors_json") or "[]")
+        return data
+
+    # ----------------------------------------------------------------------- tracks
+    def upsert_tracks(self, sessions: Iterable[VisitorSession]) -> int:
+        rows = []
+        for s in sessions:
+            rows.append(
+                (
+                    s.run_id,
+                    s.store_id,
+                    s.camera_id,
+                    s.track_id,
+                    s.label,
+                    iso(s.started_at),
+                    iso(s.ended_at),
+                    s.first_frame,
+                    s.last_frame,
+                    s.hits,
+                    float(s.avg_confidence),
+                    _dumps(s.zones_visited),
+                    _dumps(s.metadata),
+                )
+            )
+        if not rows:
+            return 0
+        with self.connection() as conn:
+            conn.executemany(
+                "INSERT INTO visitor_tracks(run_id, store_id, camera_id, track_id, label, started_at, ended_at, "
+                "first_frame, last_frame, hits, avg_confidence, zones_json, metadata_json) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(run_id, camera_id, track_id) DO UPDATE SET started_at=excluded.started_at, "
+                "ended_at=excluded.ended_at, last_frame=excluded.last_frame, hits=excluded.hits, "
+                "avg_confidence=excluded.avg_confidence, zones_json=excluded.zones_json, metadata_json=excluded.metadata_json",
+                rows,
+            )
+        return len(rows)
+
+    def list_tracks(
+        self,
+        store_id: str | None = None,
+        camera_id: str | None = None,
+        run_id: str | None = None,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (("store_id", store_id), ("camera_id", camera_id), ("run_id", run_id)):
+            if value:
+                clauses.append(f"{column}=?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        limit = max(1, min(int(limit), 5000))
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM visitor_tracks {where} ORDER BY started_at, track_id LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["zones_visited"] = json.loads(item.pop("zones_json") or "[]")
+            item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+            result.append(item)
+        return result
+
+    # ----------------------------------------------------------------------- events
+    def insert_events(self, events: Iterable[Event]) -> int:
+        rows = []
+        for e in events:
+            rows.append(
+                (
+                    e.event_id,
+                    e.run_id,
+                    e.store_id,
+                    e.camera_id,
+                    e.event_type,
+                    iso(e.timestamp),
+                    e.frame_index,
+                    e.track_id,
+                    e.zone_id,
+                    _dumps(e.bbox.to_list()) if e.bbox else None,
+                    e.confidence,
+                    _dumps(e.metadata),
+                )
+            )
+        if not rows:
+            return 0
+        with self.connection() as conn:
+            before = conn.total_changes
+            conn.executemany(
+                "INSERT OR IGNORE INTO events(event_id, run_id, store_id, camera_id, event_type, timestamp, "
+                "frame_index, track_id, zone_id, bbox_json, confidence, metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                rows,
+            )
+            return conn.total_changes - before
+
+    def list_events(
+        self,
+        store_id: str | None = None,
+        camera_id: str | None = None,
+        run_id: str | None = None,
+        event_type: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 500,
+        offset: int = 0,
+        ascending: bool = False,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (
+            ("store_id", store_id),
+            ("camera_id", camera_id),
+            ("run_id", run_id),
+            ("event_type", event_type),
+        ):
+            if value:
+                clauses.append(f"{column}=?")
+                params.append(value)
+        if start:
+            clauses.append("timestamp >= ?")
+            params.append(iso(ensure_utc(start)))
+        if end:
+            clauses.append("timestamp <= ?")
+            params.append(iso(ensure_utc(end)))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order = "ASC" if ascending else "DESC"
+        limit = max(1, min(int(limit), 5000))
+        offset = max(0, int(offset))
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM events {where} ORDER BY timestamp {order}, id {order} LIMIT ? OFFSET ?",
+                (*params, limit, offset),
+            ).fetchall()
+        return [self._event_row(r) for r in rows]
+
+    @staticmethod
+    def _event_row(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["bbox"] = json.loads(item.pop("bbox_json")) if item.get("bbox_json") else None
+        item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+        return item
+
+    def count_events(
+        self,
+        store_id: str | None = None,
+        run_id: str | None = None,
+        event_type: str | None = None,
+    ) -> int:
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (("store_id", store_id), ("run_id", run_id), ("event_type", event_type)):
+            if value:
+                clauses.append(f"{column}=?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.connection() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM events {where}", params).fetchone()
+            return int(row["c"])
+
+    def event_type_counts(self, store_id: str | None = None, run_id: str | None = None) -> dict[str, int]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if store_id:
+            clauses.append("store_id=?")
+            params.append(store_id)
+        if run_id:
+            clauses.append("run_id=?")
+            params.append(run_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT event_type, COUNT(*) AS c FROM events {where} GROUP BY event_type", params
+            ).fetchall()
+        return {row["event_type"]: int(row["c"]) for row in rows}
+
+    # -------------------------------------------------------------------------- POS
+    def upsert_pos_transactions(self, transactions: Iterable[PosTransaction]) -> int:
+        items_rows: list[tuple[Any, ...]] = []
+        tx_rows: list[tuple[Any, ...]] = []
+        keys: list[tuple[str, str]] = []
+        for tx in transactions:
+            key = (tx.store_id, tx.transaction_id)
+            keys.append(key)
+            tx_rows.append(
+                (
+                    tx.store_id,
+                    tx.transaction_id,
+                    iso(tx.timestamp),
+                    tx.cashier,
+                    tx.register,
+                    tx.payment_method,
+                    float(tx.subtotal),
+                    float(tx.discount),
+                    float(tx.tax),
+                    float(tx.total),
+                    tx.status,
+                    tx.currency,
+                    "",
+                )
+            )
+            for item in tx.items:
+                items_rows.append(
+                    (
+                        tx.store_id,
+                        tx.transaction_id,
+                        item.sku,
+                        item.name,
+                        float(item.quantity),
+                        float(item.unit_price),
+                        float(item.line_total),
+                    )
+                )
+        if not tx_rows:
+            return 0
+        with self.connection() as conn:
+            conn.executemany(
+                "INSERT INTO pos_transactions(store_id, transaction_id, timestamp, cashier, register, payment_method, "
+                "subtotal, discount, tax, total, status, currency, raw_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(store_id, transaction_id) DO UPDATE SET timestamp=excluded.timestamp, "
+                "cashier=excluded.cashier, register=excluded.register, payment_method=excluded.payment_method, "
+                "subtotal=excluded.subtotal, discount=excluded.discount, tax=excluded.tax, total=excluded.total, "
+                "status=excluded.status, currency=excluded.currency",
+                tx_rows,
+            )
+            for store_id, transaction_id in keys:
+                conn.execute(
+                    "DELETE FROM pos_items WHERE store_id=? AND transaction_id=?",
+                    (store_id, transaction_id),
+                )
+            conn.executemany(
+                "INSERT INTO pos_items(store_id, transaction_id, sku, name, quantity, unit_price, line_total) "
+                "VALUES(?,?,?,?,?,?,?)",
+                items_rows,
+            )
+        return len(tx_rows)
+
+    def _load_pos_items(self, conn: sqlite3.Connection, store_id: str | None, tx_keys: list[tuple[str, str]] | None = None) -> dict[tuple[str, str], list[PosItem]]:
+        if store_id:
+            rows = conn.execute(
+                "SELECT * FROM pos_items WHERE store_id=? ORDER BY id", (store_id,)
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM pos_items ORDER BY id").fetchall()
+        wanted = set(tx_keys) if tx_keys is not None else None
+        result: dict[tuple[str, str], list[PosItem]] = {}
+        for row in rows:
+            key = (row["store_id"], row["transaction_id"])
+            if wanted is not None and key not in wanted:
+                continue
+            result.setdefault(key, []).append(
+                PosItem(
+                    sku=row["sku"],
+                    name=row["name"],
+                    quantity=float(row["quantity"]),
+                    unit_price=float(row["unit_price"]),
+                    line_total=float(row["line_total"]),
+                )
+            )
+        return result
+
+    def list_pos_transactions(
+        self,
+        store_id: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        status: str | None = None,
+        limit: int = 2000,
+    ) -> list[PosTransaction]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if store_id:
+            clauses.append("store_id=?")
+            params.append(store_id)
+        if start:
+            clauses.append("timestamp >= ?")
+            params.append(iso(ensure_utc(start)))
+        if end:
+            clauses.append("timestamp <= ?")
+            params.append(iso(ensure_utc(end)))
+        if status:
+            clauses.append("status=?")
+            params.append(status)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        limit = max(1, min(int(limit), 10000))
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM pos_transactions {where} ORDER BY timestamp, transaction_id LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            keys = [(r["store_id"], r["transaction_id"]) for r in rows]
+            items_map = self._load_pos_items(conn, store_id, keys)
+        from store_assistant.domain import parse_datetime
+
+        out: list[PosTransaction] = []
+        for row in rows:
+            key = (row["store_id"], row["transaction_id"])
+            out.append(
+                PosTransaction(
+                    transaction_id=row["transaction_id"],
+                    store_id=row["store_id"],
+                    timestamp=parse_datetime(row["timestamp"]) or utcnow(),
+                    items=items_map.get(key, []),
+                    subtotal=float(row["subtotal"]),
+                    discount=float(row["discount"]),
+                    tax=float(row["tax"]),
+                    total=float(row["total"]),
+                    cashier=row["cashier"],
+                    register=row["register"],
+                    payment_method=row["payment_method"],
+                    status=row["status"],
+                    currency=row["currency"],
+                )
+            )
+        return out
+
+    def get_pos_transaction(self, store_id: str, transaction_id: str) -> PosTransaction | None:
+        txs = self.list_pos_transactions(store_id=store_id, limit=10000)
+        for tx in txs:
+            if tx.transaction_id == transaction_id:
+                return tx
+        return None
+
+    # --------------------------------------------------------------------- findings
+    def insert_findings(self, findings: Iterable[AuditFinding]) -> int:
+        rows = []
+        for f in findings:
+            rows.append(
+                (
+                    f.finding_id,
+                    f.store_id,
+                    f.rule,
+                    f.severity,
+                    f.message,
+                    f.transaction_id,
+                    f.run_id,
+                    f.camera_id,
+                    f.track_id,
+                    f.evidence_id,
+                    iso(f.detected_at),
+                    _dumps(f.metadata),
+                )
+            )
+        if not rows:
+            return 0
+        with self.connection() as conn:
+            before = conn.total_changes
+            conn.executemany(
+                "INSERT OR IGNORE INTO audit_findings(finding_id, store_id, rule, severity, message, transaction_id, "
+                "run_id, camera_id, track_id, evidence_id, detected_at, metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                rows,
+            )
+            return conn.total_changes - before
+
+    def list_findings(
+        self,
+        store_id: str | None = None,
+        severity: str | None = None,
+        min_severity: str | None = None,
+        run_id: str | None = None,
+        rule: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (("store_id", store_id), ("severity", severity), ("run_id", run_id), ("rule", rule)):
+            if value:
+                clauses.append(f"{column}=?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        limit = max(1, min(int(limit), 5000))
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM audit_findings {where} ORDER BY detected_at DESC, id DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+        out = []
+        min_rank = SEVERITY_ORDER.get(min_severity, 0) if min_severity else None
+        for row in rows:
+            item = dict(row)
+            item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+            if min_rank is not None and SEVERITY_ORDER.get(item["severity"], 0) < min_rank:
+                continue
+            out.append(item)
+        return out
+
+    # --------------------------------------------------------------------- evidence
+    def insert_evidence(self, record: EvidenceRecord) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO evidence(evidence_id, run_id, store_id, camera_id, track_id, event_type, "
+                "timestamp, frame_index, image_path, sha256, width, height, metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    record.evidence_id,
+                    record.run_id,
+                    record.store_id,
+                    record.camera_id,
+                    record.track_id,
+                    record.event_type,
+                    iso(record.timestamp),
+                    record.frame_index,
+                    record.image_path,
+                    record.sha256,
+                    record.width,
+                    record.height,
+                    _dumps(record.metadata),
+                ),
+            )
+
+    def _evidence_row(self, row: sqlite3.Row) -> EvidenceRecord:
+        from store_assistant.domain import parse_datetime
+
+        return EvidenceRecord(
+            evidence_id=row["evidence_id"],
+            run_id=row["run_id"],
+            store_id=row["store_id"],
+            camera_id=row["camera_id"],
+            track_id=row["track_id"],
+            event_type=row["event_type"],
+            timestamp=parse_datetime(row["timestamp"]) or utcnow(),
+            frame_index=int(row["frame_index"]),
+            image_path=row["image_path"],
+            sha256=row["sha256"],
+            width=int(row["width"]),
+            height=int(row["height"]),
+            metadata=json.loads(row["metadata_json"] or "{}"),
+        )
+
+    def get_evidence(self, evidence_id: str) -> EvidenceRecord | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM evidence WHERE evidence_id=?", (evidence_id,)).fetchone()
+            return self._evidence_row(row) if row else None
+
+    def list_evidence(
+        self,
+        store_id: str | None = None,
+        camera_id: str | None = None,
+        run_id: str | None = None,
+        track_id: int | None = None,
+        event_type: str | None = None,
+        limit: int = 300,
+    ) -> list[EvidenceRecord]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (
+            ("store_id", store_id),
+            ("camera_id", camera_id),
+            ("run_id", run_id),
+            ("track_id", track_id),
+            ("event_type", event_type),
+        ):
+            if value is not None and value != "":
+                clauses.append(f"{column}=?")
+                params.append(value)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        limit = max(1, min(int(limit), 2000))
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM evidence {where} ORDER BY timestamp DESC, id DESC LIMIT ?", (*params, limit)
+            ).fetchall()
+            return [self._evidence_row(r) for r in rows]
+
+    def delete_evidence(self, evidence_id: str) -> bool:
+        with self.connection() as conn:
+            cur = conn.execute("DELETE FROM evidence WHERE evidence_id=?", (evidence_id,))
+            return cur.rowcount > 0
+
+    # ----------------------------------------------------------------------- alerts
+    def insert_alert(self, alert: Alert) -> None:
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO alerts(alert_id, store_id, camera_id, run_id, rule, severity, message, "
+                "metadata_json, created_at, status, acknowledged_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    alert.alert_id,
+                    alert.store_id,
+                    alert.camera_id,
+                    alert.run_id,
+                    alert.rule,
+                    alert.severity,
+                    alert.message,
+                    _dumps(alert.metadata),
+                    iso(alert.created_at),
+                    alert.status,
+                    None,
+                ),
+            )
+
+    def _alert_row(self, row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+        return item
+
+    def get_alert(self, alert_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM alerts WHERE alert_id=?", (alert_id,)).fetchone()
+            return self._alert_row(row) if row else None
+
+    def list_alerts(
+        self, store_id: str | None = None, status: str | None = None, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if store_id:
+            clauses.append("store_id=?")
+            params.append(store_id)
+        if status:
+            clauses.append("status=?")
+            params.append(status)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        limit = max(1, min(int(limit), 2000))
+        with self.connection() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM alerts {where} ORDER BY created_at DESC, id DESC LIMIT ?", (*params, limit)
+            ).fetchall()
+            return [self._alert_row(r) for r in rows]
+
+    def ack_alert(self, alert_id: str) -> bool:
+        with self.connection() as conn:
+            cur = conn.execute(
+                "UPDATE alerts SET status='acknowledged', acknowledged_at=? WHERE alert_id=? AND status='open'",
+                (iso(utcnow()), alert_id),
+            )
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------------ stats
+    def stats(self) -> dict[str, int]:
+        tables = (
+            "stores",
+            "cameras",
+            "zones",
+            "pipeline_runs",
+            "visitor_tracks",
+            "events",
+            "evidence",
+            "pos_transactions",
+            "audit_findings",
+            "alerts",
+        )
+        with self.connection() as conn:
+            result = {}
+            for table in tables:
+                row = conn.execute(f"SELECT COUNT(*) AS c FROM {table}").fetchone()
+                result[table] = int(row["c"])
+            return result
+
+    def ping(self) -> bool:
+        try:
+            with self.connection() as conn:
+                conn.execute("SELECT 1").fetchone()
+            return True
+        except sqlite3.Error:
+            return False
