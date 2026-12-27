@@ -280,7 +280,8 @@ def cmd_import_pos(args: argparse.Namespace) -> int:
 
 def cmd_audit_pos(args: argparse.Namespace) -> int:
     settings, db = _prepare(args)
-    findings = PosService(db, settings).audit_store(
+    service = PosService(db, settings)
+    findings = service.audit_store(
         args.store_id,
         run_id=args.run_id,
         camera_id=args.camera_id,
@@ -288,7 +289,19 @@ def cmd_audit_pos(args: argparse.Namespace) -> int:
         dispatcher=AlertDispatcher.from_settings(settings),
         dispatch_alerts=not args.no_dispatch,
     )
-    _print_json({"findings": [f.to_dict() for f in findings], "count": len(findings)})
+    verifiability = service.assess_verifiability(
+        args.store_id,
+        run_id=args.run_id,
+        camera_id=args.camera_id,
+        window_seconds=args.window_seconds,
+    )
+    _print_json(
+        {
+            "findings": [f.to_dict() for f in findings],
+            "count": len(findings),
+            "verifiability": verifiability,
+        }
+    )
     return 0
 
 

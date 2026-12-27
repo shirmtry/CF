@@ -9,9 +9,23 @@ from typing import Any
 from store_assistant.alerts.notifier import AlertDispatcher
 from store_assistant.config import Settings
 from store_assistant.domain import Alert, AuditFinding, iso, parse_datetime, utcnow
-from store_assistant.pos.audit import PosAuditor, stable_alert_id
+from store_assistant.pos.audit import SALE_STATUSES, PosAuditor, extract_checkout_visits, stable_alert_id
 from store_assistant.pos.parser import parse_pos_csv
 from store_assistant.storage.database import Database
+
+CORRELATION_RULES = ("checkout_without_transaction", "transaction_without_customer")
+TRANSACTION_RULES = (
+    "receipt_total_mismatch",
+    "void_or_refund",
+    "zero_or_negative_total",
+    "excessive_discount",
+    "invalid_line_item",
+    "missing_payment_method",
+    "unknown_transaction_status",
+)
+VERIFIABILITY_NOTE = (
+    "Observational data only; findings require human review and do not establish fraud or criminal conduct."
+)
 
 
 @dataclass(slots=True)
@@ -71,17 +85,17 @@ class PosService:
             findings_created=created,
         )
 
-    def audit_store(
+    def _collect_context(
         self,
         store_id: str,
         *,
         run_id: str | None = None,
         camera_id: str | None = None,
         window_seconds: float | None = None,
-        dispatcher: AlertDispatcher | None = None,
-        dispatch_alerts: bool = True,
-    ) -> list[AuditFinding]:
-        window = float(window_seconds if window_seconds is not None else self.settings.pos_correlation_window_seconds)
+    ) -> dict[str, Any]:
+        window = float(
+            window_seconds if window_seconds is not None else self.settings.pos_correlation_window_seconds
+        )
         run = self.db.get_run(run_id) if run_id else None
         tracks = self.db.list_tracks(store_id=store_id, camera_id=camera_id, run_id=run_id, limit=5000)
         zones = self.db.list_zones(store_id=store_id, camera_id=camera_id)
@@ -107,6 +121,7 @@ class PosService:
                 end = (run_finished or run_started) + timedelta(seconds=window * 2)
 
         transactions = self.db.list_pos_transactions(store_id=store_id, start=start, end=end, limit=10000)
+        all_pos_count = self.db.count_pos_transactions(store_id)
         events = self.db.list_events(
             store_id=store_id,
             camera_id=camera_id,
@@ -125,36 +140,146 @@ class PosService:
             if rec.event_type == "zone_enter" or rec.track_id not in evidence_by_track:
                 evidence_by_track[int(rec.track_id)] = rec.evidence_id
 
+        visits = extract_checkout_visits(tracks, events, checkout_ids)
+        sale_txs = [
+            tx
+            for tx in transactions
+            if (tx.store_id or store_id) == store_id and tx.status in SALE_STATUSES
+        ]
+        window_delta = timedelta(seconds=window)
+        matched_tx: set[str] = set()
+        visits_without_transaction: list[dict[str, Any]] = []
+        for visit in visits:
+            begin = visit["entered_at"] - window_delta
+            end_ts = visit["exited_at"] + window_delta
+            matching = [tx for tx in sale_txs if begin <= tx.timestamp <= end_ts]
+            for tx in matching:
+                matched_tx.add(tx.transaction_id)
+            if not matching:
+                visits_without_transaction.append(visit)
+        unmatched_tx = [tx for tx in sale_txs if tx.transaction_id not in matched_tx]
+        return {
+            "window": window,
+            "run": run,
+            "tracks": tracks,
+            "zones": zones,
+            "checkout_ids": checkout_ids,
+            "transactions": transactions,
+            "all_pos_count": all_pos_count,
+            "events": events,
+            "evidence_by_track": evidence_by_track,
+            "visits": visits,
+            "sale_txs": sale_txs,
+            "matched_tx": matched_tx,
+            "visits_without_transaction": visits_without_transaction,
+            "unmatched_tx": unmatched_tx,
+        }
+
+    @staticmethod
+    def _verifiability_from_context(
+        ctx: dict[str, Any],
+        store_id: str,
+        *,
+        run_id: str | None,
+        camera_id: str | None,
+    ) -> dict[str, Any]:
+        reasons: list[str] = []
+        if int(ctx["all_pos_count"]) == 0:
+            reasons.append("no_pos_data")
+        if not ctx["checkout_ids"]:
+            reasons.append("no_checkout_zone")
+        if not ctx["tracks"]:
+            reasons.append("no_camera_tracks")
+        if not ctx["events"]:
+            reasons.append("no_events")
+        run = ctx.get("run")
+        run_status = run.get("status") if isinstance(run, dict) else None
+        if run is not None and run_status != "completed":
+            reasons.append("run_incomplete")
+        status = "VERIFIABLE" if not reasons else "NOT_VERIFIABLE"
+        return {
+            "store_id": store_id,
+            "run_id": run_id,
+            "camera_id": camera_id,
+            "window_seconds": ctx["window"],
+            "status": status,
+            "reasons": reasons,
+            "pos_data_available": int(ctx["all_pos_count"]) > 0,
+            "pos_transactions_total_for_store": int(ctx["all_pos_count"]),
+            "pos_transactions_in_window": len(ctx["transactions"]),
+            "completed_transactions_in_window": len(ctx["sale_txs"]),
+            "camera_tracks": len(ctx["tracks"]),
+            "events": len(ctx["events"]),
+            "checkout_zones": len(ctx["checkout_ids"]),
+            "checkout_visits": len(ctx["visits"]),
+            "matched_transactions": len(ctx["matched_tx"]),
+            "checkout_visits_without_transaction": len(ctx["visits_without_transaction"]),
+            "transactions_without_customer": len(ctx["unmatched_tx"]),
+            "note": VERIFIABILITY_NOTE,
+        }
+
+    def assess_verifiability(
+        self,
+        store_id: str,
+        *,
+        run_id: str | None = None,
+        camera_id: str | None = None,
+        window_seconds: float | None = None,
+    ) -> dict[str, Any]:
+        """Report whether POS/video reconciliation is actually possible for this scope."""
+        ctx = self._collect_context(
+            store_id,
+            run_id=run_id,
+            camera_id=camera_id,
+            window_seconds=window_seconds,
+        )
+        return self._verifiability_from_context(ctx, store_id, run_id=run_id, camera_id=camera_id)
+
+    def audit_store(
+        self,
+        store_id: str,
+        *,
+        run_id: str | None = None,
+        camera_id: str | None = None,
+        window_seconds: float | None = None,
+        dispatcher: AlertDispatcher | None = None,
+        dispatch_alerts: bool = True,
+    ) -> list[AuditFinding]:
+        ctx = self._collect_context(
+            store_id,
+            run_id=run_id,
+            camera_id=camera_id,
+            window_seconds=window_seconds,
+        )
+        window = ctx["window"]
+        verifiability = self._verifiability_from_context(
+            ctx, store_id, run_id=run_id, camera_id=camera_id
+        )
         findings = self.auditor.audit_transactions(
-            transactions, store_id=store_id, duplicates=(), run_id=run_id
+            ctx["transactions"], store_id=store_id, duplicates=(), run_id=run_id
         )
-        findings.extend(
-            self.auditor.audit_video_correlation(
-                transactions,
-                tracks,
-                events,
-                checkout_ids,
-                store_id=store_id,
-                run_id=run_id,
-                camera_id=camera_id,
-                window_seconds=window,
-                evidence_by_track=evidence_by_track,
-            )
+        correlation = self.auditor.audit_video_correlation(
+            ctx["transactions"],
+            ctx["tracks"],
+            ctx["events"],
+            ctx["checkout_ids"],
+            store_id=store_id,
+            run_id=run_id,
+            camera_id=camera_id,
+            window_seconds=window,
+            evidence_by_track=ctx["evidence_by_track"],
         )
+        for finding in correlation:
+            finding.metadata["verifiability"] = verifiability["status"]
+            if verifiability["reasons"]:
+                finding.metadata["verifiability_reasons"] = list(verifiability["reasons"])
+        findings.extend(correlation)
 
         # Re-auditing reconciles previous findings/alerts for the same scope so
         # stale findings (e.g. before POS import) do not linger, while keeping
         # alerts for findings that are unchanged (no notification spam).
-        transaction_rules = (
-            "receipt_total_mismatch",
-            "void_or_refund",
-            "zero_or_negative_total",
-            "excessive_discount",
-            "invalid_line_item",
-            "missing_payment_method",
-            "unknown_transaction_status",
-        )
-        correlation_rules = ("checkout_without_transaction", "transaction_without_customer")
+        transaction_rules = TRANSACTION_RULES
+        correlation_rules = CORRELATION_RULES
         stale_ids: list[str] = []
         if run_id:
             stale_ids.extend(self.db.delete_findings(store_id, run_id=run_id))

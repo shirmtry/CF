@@ -28,6 +28,14 @@ from store_assistant.logging_setup import get_logger, sanitize_text
 from store_assistant.pipeline.jobs import JobQueueFullError, PipelineJobManager
 from store_assistant.pipeline.shared import SharedPipeline
 from store_assistant.pos.service import PosService
+from store_assistant.pos.webhook import (
+    PosWebhookAuthError,
+    PosWebhookConflict,
+    PosWebhookNotConfigured,
+    PosWebhookPayloadError,
+    PosWebhookPayloadTooLarge,
+    PosWebhookService,
+)
 from store_assistant.readiness import readiness_summary, validate_configuration
 from store_assistant.resilience import policy_from_settings
 from store_assistant.statuses import STATUS_DEMO, STATUS_ERROR, STATUS_LIVE
@@ -418,7 +426,35 @@ def audit_pos(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
         dispatcher=dispatcher,
         dispatch_alerts=bool(payload.get("dispatch_alerts", True)),
     )
-    return {"findings": [f.to_dict() for f in findings], "count": len(findings)}
+    verifiability = service.assess_verifiability(
+        store_id,
+        camera_id=payload.get("camera_id"),
+        run_id=payload.get("run_id"),
+        window_seconds=window,
+    )
+    return {
+        "findings": [f.to_dict() for f in findings],
+        "count": len(findings),
+        "verifiability": verifiability,
+    }
+
+
+@api_router.get("/pos/reconciliation", dependencies=[Depends(require_api_key)])
+def pos_reconciliation(
+    request: Request,
+    store_id: str,
+    camera_id: str | None = None,
+    run_id: str | None = None,
+    window_seconds: float | None = Query(default=None, gt=0, le=3600),
+) -> dict[str, Any]:
+    settings, db = _state(request)
+    service = PosService(db, settings)
+    return service.assess_verifiability(
+        store_id,
+        camera_id=camera_id,
+        run_id=run_id,
+        window_seconds=window_seconds,
+    )
 
 
 @api_router.get("/pos/transactions", dependencies=[Depends(require_api_key)])
@@ -781,6 +817,41 @@ async def telegram_webhook(request: Request) -> dict[str, Any]:
         )
         delivery = notifier.send_message(reply, chat_id=str(chat_id)).to_dict()
     return {"ok": True, "reply": reply, "chat_id": chat_id, "delivery": delivery}
+
+
+@webhook_router.post("/pos")
+async def pos_webhook(request: Request) -> JSONResponse:
+    """POS webhook authenticated by X-POS-Signature: sha256=<hmac(raw_body)>."""
+    settings, db = _state(request)
+    if not settings.pos_webhook_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="POS webhook is not configured (set STORE_ASSISTANT_POS_WEBHOOK_SECRET)",
+        )
+    body = await request.body()
+    if len(body) > int(settings.pos_webhook_max_bytes):
+        raise HTTPException(status_code=413, detail="POS webhook payload is too large")
+    service = PosWebhookService(db, settings)
+    try:
+        result = service.process(
+            body,
+            signature=request.headers.get("X-POS-Signature"),
+            idempotency_key=request.headers.get("Idempotency-Key"),
+        )
+    except PosWebhookNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except PosWebhookPayloadTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except PosWebhookAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except PosWebhookConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PosWebhookPayloadError as exc:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": str(exc), "errors": exc.errors},
+        )
+    return JSONResponse(status_code=200, content=result)
 
 
 # --------------------------------------------------------------------------- app

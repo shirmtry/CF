@@ -24,6 +24,7 @@ from store_assistant.domain import (
     ensure_utc,
     iso,
     new_id,
+    pos_transaction_hash,
     utcnow,
 )
 
@@ -219,6 +220,16 @@ CREATE TABLE IF NOT EXISTS pipeline_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON pipeline_jobs(status, created_at);
+
+CREATE TABLE IF NOT EXISTS pos_webhook_receipts (
+    idempotency_key TEXT PRIMARY KEY,
+    body_sha256 TEXT NOT NULL,
+    store_id TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    response_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pos_webhook_received ON pos_webhook_receipts(received_at);
 """
 
 
@@ -253,7 +264,7 @@ class Database:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA_SQL)
             conn.execute(
-                "INSERT INTO schema_meta(key, value) VALUES('schema_version', '2') "
+                "INSERT INTO schema_meta(key, value) VALUES('schema_version', '3') "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
             )
 
@@ -658,7 +669,7 @@ class Database:
                     float(tx.total),
                     tx.status,
                     tx.currency,
-                    "",
+                    tx.raw_hash or pos_transaction_hash(tx),
                 )
             )
             for item in tx.items:
@@ -782,6 +793,80 @@ class Database:
             if tx.transaction_id == transaction_id:
                 return tx
         return None
+
+    def count_pos_transactions(self, store_id: str | None = None) -> int:
+        with self.connection() as conn:
+            if store_id:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS c FROM pos_transactions WHERE store_id=?", (store_id,)
+                ).fetchone()
+            else:
+                row = conn.execute("SELECT COUNT(*) AS c FROM pos_transactions").fetchone()
+            return int(row["c"])
+
+    def pos_raw_hashes(self, store_id: str, transaction_ids: Iterable[str]) -> dict[str, str]:
+        ids = [str(tx_id) for tx_id in dict.fromkeys(transaction_ids)]
+        if not ids:
+            return {}
+        result: dict[str, str] = {}
+        with self.connection() as conn:
+            for start in range(0, len(ids), 400):
+                chunk = ids[start : start + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT transaction_id, raw_hash FROM pos_transactions "
+                    f"WHERE store_id=? AND transaction_id IN ({placeholders})",
+                    (store_id, *chunk),
+                ).fetchall()
+                for row in rows:
+                    result[row["transaction_id"]] = row["raw_hash"] or ""
+        return result
+
+    # ----------------------------------------------------------- POS webhook receipts
+    def get_pos_webhook_receipt(self, idempotency_key: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM pos_webhook_receipts WHERE idempotency_key=?", (idempotency_key,)
+            ).fetchone()
+        if row is None:
+            return None
+        data = dict(row)
+        data["response"] = json.loads(data.pop("response_json") or "{}")
+        return data
+
+    def save_pos_webhook_receipt(
+        self,
+        idempotency_key: str,
+        body_sha256: str,
+        store_id: str,
+        response: dict[str, Any],
+        received_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Store an idempotency receipt; returns the stored/winning receipt."""
+        timestamp = received_at or iso(utcnow())
+        encoded = _dumps(response)
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO pos_webhook_receipts(idempotency_key, body_sha256, store_id, "
+                "received_at, response_json) VALUES(?,?,?,?,?)",
+                (idempotency_key, body_sha256, store_id, timestamp, encoded),
+            )
+            row = conn.execute(
+                "SELECT * FROM pos_webhook_receipts WHERE idempotency_key=?", (idempotency_key,)
+            ).fetchone()
+        data = dict(row)
+        data["response"] = json.loads(data.pop("response_json") or "{}")
+        return data
+
+    def prune_pos_webhook_receipts(self, older_than: datetime | None) -> int:
+        if older_than is None:
+            return 0
+        with self.connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM pos_webhook_receipts WHERE received_at < ?",
+                (iso(ensure_utc(older_than)),),
+            )
+            return cur.rowcount
 
     # --------------------------------------------------------------------- findings
     def insert_findings(self, findings: Iterable[AuditFinding]) -> int:

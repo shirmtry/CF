@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import uuid
 from dataclasses import dataclass, field
@@ -376,6 +378,7 @@ class PosTransaction:
     payment_method: str = ""
     status: str = "completed"
     currency: str = "VND"
+    raw_hash: str = ""
 
     @property
     def items_total(self) -> float:
@@ -397,6 +400,36 @@ class PosTransaction:
             "currency": self.currency,
             "items": [item.to_dict() for item in self.items],
         }
+
+
+def pos_transaction_hash(tx: PosTransaction) -> str:
+    """Deterministic content hash of a POS transaction (used for webhook idempotency)."""
+    payload = {
+        "transaction_id": tx.transaction_id,
+        "store_id": tx.store_id,
+        "timestamp": iso(tx.timestamp),
+        "subtotal": round(float(tx.subtotal), 6),
+        "discount": round(float(tx.discount), 6),
+        "tax": round(float(tx.tax), 6),
+        "total": round(float(tx.total), 6),
+        "cashier": tx.cashier,
+        "register": tx.register,
+        "payment_method": tx.payment_method,
+        "status": tx.status,
+        "currency": tx.currency,
+        "items": [
+            {
+                "sku": item.sku,
+                "name": item.name,
+                "quantity": round(float(item.quantity), 6),
+                "unit_price": round(float(item.unit_price), 6),
+                "line_total": round(float(item.line_total), 6),
+            }
+            for item in tx.items
+        ],
+    }
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 @dataclass(slots=True)

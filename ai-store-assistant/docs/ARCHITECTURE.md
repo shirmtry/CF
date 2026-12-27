@@ -14,7 +14,7 @@
 | Detection | `detection/base.py`, `detection/yolo.py` | Detector interface; Ultralytics YOLO person adapter (class 0) with result post-processing |
 | Tracking | `tracking/byte_track.py` | Kalman filter + ByteTrack-style two-stage IoU association |
 | Analytics | `analytics/engine.py`, `analytics/service.py` | Per-frame visits/zone events; aggregated SQLite-backed summaries |
-| POS | `pos/parser.py`, `pos/audit.py`, `pos/service.py` | CSV parsing/grouping; audit rules; video correlation; reconciliation and alert dispatch |
+| POS | `pos/parser.py`, `pos/audit.py`, `pos/service.py`, `pos/webhook.py` | CSV parsing/grouping; audit rules; video correlation; verifiability assessment; reconciliation and alert dispatch; authenticated POS webhook with idempotency |
 | Evidence | `evidence/manager.py` | JPEG crop/full snapshots, SHA-256, metadata, safe paths, retention cleanup |
 | Alerts | `alerts/notifier.py` | Telegram and HMAC-signed webhook notifiers, dispatcher, bounded retry handling |
 | Pipeline | `pipeline/shared.py`, `pipeline/jobs.py` | Shared frame pipeline with persistence and failure handling; SQLite-backed background job manager with restart recovery and bounded concurrency/queue |
@@ -127,6 +127,10 @@ Auditor (`pos/audit.py`):
 | `transaction_without_customer` | low | completed POS transaction has no matching checkout-zone track interval |
 
 Findings use deterministic IDs derived from scope/rule/transaction/track/timestamp, so re-auditing is idempotent. When `PosService.audit_store` re-runs for a run (or store-wide), stale findings for that scope are removed, alerts linked to removed findings are deleted, and alerts for unchanged findings are kept (no re-notification spam). High/critical findings create deterministic alerts and are dispatched to configured notifiers.
+
+Verifiability (`PosService.assess_verifiability`, also returned by `POST /api/pos/audit` and `GET /api/pos/reconciliation`): correlation is `VERIFIABLE` only when POS data exists for the store, a checkout zone exists, camera tracks/events exist and the run completed; otherwise `NOT_VERIFIABLE` with reasons (`no_pos_data`, `no_checkout_zone`, `no_camera_tracks`, `no_events`, `run_incomplete`) and correlation findings are annotated with `metadata.verifiability` / `metadata.verifiability_reasons`. Findings are observational signals for human review, not fraud determinations.
+
+POS webhook (`pos/webhook.py`): validates `X-POS-Signature` HMAC-SHA256 over the raw body (constant-time), enforces body/transaction/item/text/number validation (booleans/NaN rejected), normalizes timestamps to UTC (warns on naive/future timestamps), dedupes/upserts by deterministic `raw_hash` and transaction id, runs transaction-level audit rules, and stores `Idempotency-Key` receipts (`pos_webhook_receipts`) for replay (same body) or `409` (different body). SQLite busy errors map to `503` + `Retry-After: 2`; retries with the same key are safe.
 
 ## 6. Evidence Manager
 

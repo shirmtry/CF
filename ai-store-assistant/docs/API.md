@@ -12,7 +12,7 @@ If `STORE_ASSISTANT_API_KEY` is set, every `/api/*` request must send:
 X-API-Key: <your-key>
 ```
 
-Missing/wrong key returns `401 {"detail": "Invalid or missing API key"}`. `/health`, `/`, `/assets/*`, `/docs` and `/webhooks/telegram` are not protected by the API key; the Telegram webhook uses `X-Telegram-Bot-Api-Secret-Token` when `STORE_ASSISTANT_TELEGRAM_WEBHOOK_SECRET` is set.
+Missing/wrong key returns `401 {"detail": "Invalid or missing API key"}`. `/health`, `/`, `/assets/*`, `/docs` and `/webhooks/*` are not protected by the API key; each webhook uses its own authentication (`X-Telegram-Bot-Api-Secret-Token` when configured for Telegram, HMAC `X-POS-Signature` with a configured signing credential for POS).
 
 Error responses use FastAPI format: `{"detail": "message"}` with status `400`, `401`, `404`, `413`, `422` or `500`.
 
@@ -118,11 +118,61 @@ Body:
 {"store_id": "store-1", "camera_id": "cam-1", "run_id": "run_...", "window_seconds": 120, "dispatch_alerts": true}
 ```
 
-Runs transaction rules against in-window POS transactions and video correlation against stored tracks/events/zones. Re-audit reconciles previous findings/alerts for the same scope. Response: `{"findings": [...], "count": n}`.
+Runs transaction rules against in-window POS transactions and video correlation against stored tracks/events/zones. Re-audit reconciles previous findings/alerts for the same scope. Response: `{"findings": [...], "count": n, "verifiability": {...}}`.
+
+`verifiability` reports whether reconciliation is actually possible: `status` is `VERIFIABLE` or `NOT_VERIFIABLE` with `reasons` (`no_pos_data`, `no_checkout_zone`, `no_camera_tracks`, `no_events`, `run_incomplete`), counts (`pos_transactions_in_window`, `camera_tracks`, `checkout_visits`, `matched_transactions`, `checkout_visits_without_transaction`, `transactions_without_customer`) and an observational-only `note`. Correlation findings carry the same status in `metadata.verifiability` / `metadata.verifiability_reasons`. Findings are operational signals for human review only; they do not establish fraud or criminal conduct.
+
+### `GET /api/pos/reconciliation?store_id=&camera_id=&run_id=&window_seconds=`
+
+Returns the `verifiability` object for the given scope without creating findings.
 
 ### `GET /api/pos/transactions?store_id=&start=&end=&status=&limit=500`
 
 Returns POS transactions with items.
+
+### `POST /webhooks/pos` (POS webhook)
+
+- Disabled (`503`) unless `STORE_ASSISTANT_POS_WEBHOOK_SECRET` is configured.
+- Headers:
+  - `Content-Type: application/json`
+  - `X-POS-Signature: sha256=<hex HMAC-SHA256(secret, raw request body)>` — required; missing/invalid → `401`.
+  - `Idempotency-Key: <1-200 printable chars>` — optional. Same key + same body → cached response with `"idempotent_replay": true`; same key + different body → `409`.
+- Body:
+
+```json
+{
+  "store_id": "store-1",
+  "transactions": [
+    {
+      "transaction_id": "T-1001",
+      "timestamp": "2026-12-27T13:00:00+07:00",
+      "subtotal": 100000, "discount": 0, "tax": 0, "total": 100000,
+      "cashier": "Alice", "register": "R1", "payment_method": "cash",
+      "status": "completed", "currency": "VND",
+      "items": [{"sku": "SKU1", "name": "Milk", "quantity": 1, "unit_price": 100000, "line_total": 100000}]
+    }
+  ]
+}
+```
+
+  - A single transaction may be sent as `"transaction": {...}` instead of `"transactions"`.
+  - Required per transaction: `transaction_id` (1–128 chars `[A-Za-z0-9._:-]`, starts alphanumeric), `timestamp` (ISO-8601 string, offset normalized to UTC; naive timestamps treated as UTC with warning), `total` (finite JSON number; booleans/strings rejected). Optional: `subtotal`, `discount`, `tax`, `payment_method`, `status` (normalized), `currency` (3 letters, default `VND`), `cashier`, `register`, `items[]` (max 200; numeric `quantity`/`unit_price`/`line_total`; line_total defaults to quantity × unit_price). `subtotal` defaults to sum of line totals or `total + discount - tax`.
+  - Limits: max 1000 transactions, max body `STORE_ASSISTANT_POS_WEBHOOK_MAX_BYTES` (default 2 MiB) → `413`.
+- Dedupe/upsert: each transaction is compared by content hash (`inserted` / `updated` / `unchanged`); duplicate IDs inside one payload keep the first occurrence and are listed in `duplicates`. Transaction-level audit findings are created (same rules as CSV import). Retrying the same delivery is safe even without `Idempotency-Key`.
+- Timestamp reconciliation: future timestamps beyond `STORE_ASSISTANT_POS_CLOCK_TOLERANCE_SECONDS` (default 300 s) are accepted with a `future_timestamp` warning including `skew_seconds`.
+- Response `200`:
+
+```json
+{
+  "ok": true, "store_id": "store-1",
+  "transactions_received": 1, "transactions_valid": 1, "transactions_imported": 1,
+  "inserted": 1, "updated": 0, "unchanged": 0,
+  "duplicates": [], "errors": [], "warnings": [],
+  "findings_created": 0, "received_at": "...", "idempotent_replay": false
+}
+```
+
+- Errors: invalid JSON / missing store_id / invalid transactions shape → `422` (when every transaction is invalid, `errors[]` details are returned); partial invalid transactions → `200` with `errors[]` and only valid transactions imported; SQLite busy → `503` with `Retry-After: 2` (safe to retry with the same `Idempotency-Key`).
 
 ### `GET /api/findings?store_id=&run_id=&severity=&min_severity=&rule=&limit=200`
 
