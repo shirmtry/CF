@@ -15,7 +15,7 @@ from store_assistant.config import Settings
 from store_assistant.detection.base import BaseDetector
 from store_assistant.domain import Alert, AuditFinding, Event, PipelineResult, TrackedObject, iso, new_id, utcnow
 from store_assistant.evidence.manager import EvidenceError, EvidenceManager
-from store_assistant.ingestion.frame_source import FrameSource, OpenCVFrameSource
+from store_assistant.ingestion.frame_source import FrameSource, OpenCVFrameSource, QueuedFrameSource
 from store_assistant.pos.audit import PosAuditor
 from store_assistant.pos.service import PosService
 from store_assistant.statuses import source_data_mode
@@ -321,6 +321,16 @@ class SharedPipeline:
                     source.close()
                 except Exception as exc:
                     result.errors.append(f"CloseError: {type(exc).__name__}: {exc}")
+            ingestion_stats = None
+            stats_fn = getattr(source, "stats_dict", None)
+            if callable(stats_fn):
+                try:
+                    ingestion_stats = stats_fn()
+                except Exception:
+                    ingestion_stats = None
+            if ingestion_stats is not None:
+                result.metrics["ingestion"] = ingestion_stats
+            result.metrics["data_mode"] = self._data_mode
             result.finished_at = utcnow()
             if result.status == "running":
                 result.status = "completed"
@@ -398,6 +408,58 @@ class SharedPipeline:
             auto_pos_audit=auto_pos_audit,
             pos_audit_window_seconds=pos_audit_window_seconds,
             source_label=str(path),
+        )
+
+    def run_camera(
+        self,
+        source_uri: str | int,
+        store_id: str,
+        camera_id: str,
+        *,
+        allow_live: bool = False,
+        max_frames: int | None = None,
+        auto_pos_audit: bool = False,
+        pos_audit_window_seconds: float | None = None,
+        queue_size: int | None = None,
+    ) -> PipelineResult:
+        """Run the pipeline on a live camera/RTSP source.
+
+        A live connection is only attempted when ``allow_live=True`` is passed
+        explicitly. The source URI is validated first and credentials are
+        redacted from the stored source label and error messages.
+        """
+        from store_assistant.cameras import redact_uri, validate_camera_uri
+
+        uri_text = str(source_uri)
+        valid, reason = validate_camera_uri(uri_text)
+        if not valid:
+            raise ValueError(f"Invalid camera source: {reason}")
+        if not allow_live:
+            raise PermissionError("Live camera connection requires explicit allow_live=True")
+        source_value: int | str = int(uri_text) if uri_text.strip().isdigit() else uri_text
+        inner = OpenCVFrameSource(
+            source_value,
+            reconnect_attempts=self.settings.camera_reconnect_attempts,
+            reconnect_base_delay=self.settings.camera_reconnect_base_delay,
+            reconnect_max_delay=self.settings.camera_reconnect_max_delay,
+            open_timeout_seconds=self.settings.camera_open_timeout_seconds,
+            read_timeout_seconds=self.settings.camera_read_timeout_seconds,
+            max_consecutive_failures=self.settings.camera_max_consecutive_failures,
+        )
+        queued = QueuedFrameSource(
+            inner,
+            maxsize=int(queue_size or self.settings.camera_queue_size),
+            drop_oldest=True,
+            read_timeout=max(float(self.settings.camera_read_timeout_seconds), 1.0),
+        )
+        return self.run_source(
+            queued,
+            store_id,
+            camera_id,
+            max_frames=max_frames,
+            auto_pos_audit=auto_pos_audit,
+            pos_audit_window_seconds=pos_audit_window_seconds,
+            source_label=redact_uri(uri_text),
         )
 
     def audit_pos(

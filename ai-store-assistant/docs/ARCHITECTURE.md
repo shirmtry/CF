@@ -9,7 +9,8 @@
 | Resilience | `resilience.py` | Bounded HTTP retry policy for 429/5xx with `Retry-After` and exponential backoff + jitter |
 | Storage | `storage/database.py` | SQLite schema/repository: stores, cameras, zones, runs, tracks, events, evidence, POS, findings, alerts |
 | Zones | `zones/geometry.py` | Normalized polygon validation, self-intersection test, point-in-polygon, bbox center membership |
-| Ingestion | `ingestion/frame_source.py` | `FrameSource` interface; OpenCV camera/RTSP/video; image folder; synthetic; video writer helper |
+| Ingestion | `ingestion/frame_source.py` | `FrameSource` interface; OpenCV camera/RTSP/video with open/read timeouts, reconnect/backoff, decode-failure recovery and counters; `QueuedFrameSource` bounded drop-oldest queue with latency percentiles; image folder; synthetic; video writer helper |
+| Cameras | `cameras.py` | Camera URI validation, credential redaction, readiness items and explicit-permission probe |
 | Detection | `detection/base.py`, `detection/yolo.py` | Detector interface; Ultralytics YOLO person adapter (class 0) with result post-processing |
 | Tracking | `tracking/byte_track.py` | Kalman filter + ByteTrack-style two-stage IoU association |
 | Analytics | `analytics/engine.py`, `analytics/service.py` | Per-frame visits/zone events; aggregated SQLite-backed summaries |
@@ -38,7 +39,7 @@ ByteTrack.update(detections, frame_rate=fps) → list[TrackedObject]
 AnalyticsEngine.update(tracks, frame_index, timestamp, width, height) → list[Event]
         │
         ├─ EvidenceManager.save_snapshot(...) for visit_start and checkout/restricted zone_enter
-        │     └─ event.metadata["evidence_id"] set before persistence
+        │     └─ event.metadata["evidence_id"] set before persistence (includes data_mode SIMULATION/LIVE/RECORDED)
         ├─ Alert handling: restricted zone entry, crowd threshold (30s throttle)
         ├─ Database.insert_events(events)
         └─ periodic Database.upsert_run(result) every 50 frames
@@ -46,9 +47,17 @@ AnalyticsEngine.update(tracks, frame_index, timestamp, width, height) → list[E
         ▼
 finally: AnalyticsEngine.finalize() → close zones/visits → insert final events
          Database.upsert_tracks(all sessions)
-         Database.upsert_run(final metrics)
+         Database.upsert_run(final metrics incl. ingestion stats + data_mode)
          source.close()
 ```
+
+Camera ingestion lifecycle (`OpenCVFrameSource` + `QueuedFrameSource`):
+
+- RTSP/HTTP live sources pass `CAP_PROP_OPEN_TIMEOUT_MSEC` / `CAP_PROP_READ_TIMEOUT_MSEC` to the FFmpeg backend when available.
+- Open failures retry with bounded exponential backoff; read/decode failures trigger bounded reconnects and are counted (`decode_failures`, `reconnect_attempts/successes/failures`, `consecutive_failures`).
+- After `camera_max_consecutive_failures` the source raises a sanitized `FrameSourceError` so the run is marked failed instead of silently ending.
+- `QueuedFrameSource` decouples capture from inference with a bounded queue (`camera_queue_size`, default 8), drop-oldest under load, per-frame queue latency percentiles and a clean thread shutdown; queue depth/drops are persisted in `metrics.ingestion`.
+- A live connection is only opened by `SharedPipeline.run_camera(..., allow_live=True)` / CLI `run-camera --allow-live` / `POST /api/cameras/{id}/probe {"allow_live": true}`; all other checks are format-only (`NOT_VERIFIABLE`). Credentials in URIs are redacted in logs, API responses, run sources and errors.
 
 Failure semantics:
 

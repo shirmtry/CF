@@ -196,6 +196,61 @@ def cmd_run_video(args: argparse.Namespace) -> int:
     return 0 if result.status != "failed" else 1
 
 
+def cmd_camera_check(args: argparse.Namespace) -> int:
+    from store_assistant.cameras import probe_camera, redact_uri, validate_camera_uri
+
+    valid, reason = validate_camera_uri(args.source)
+    output: dict[str, Any] = {"source": redact_uri(args.source), "valid": valid}
+    if not valid:
+        output.update({"status": "ERROR", "detail": reason})
+        _print_json(output)
+        return 2
+    if args.probe and args.allow_live:
+        output.update(probe_camera(args.source, timeout_seconds=args.timeout, allow_live=True))
+        _print_json(output)
+        return 0 if output.get("status") == "LIVE" else 1
+    output.update(
+        {
+            "status": "NOT_VERIFIABLE",
+            "detail": "URL format valid; live connection not attempted (pass --probe --allow-live to probe)",
+        }
+    )
+    _print_json(output)
+    return 0
+
+
+def cmd_run_camera(args: argparse.Namespace) -> int:
+    from store_assistant.cameras import redact_uri, validate_camera_uri
+
+    if not args.allow_live:
+        print(
+            "Error: live camera connection requires explicit --allow-live permission.",
+            file=sys.stderr,
+        )
+        return 2
+    valid, reason = validate_camera_uri(args.source)
+    if not valid:
+        print(f"Error: invalid camera source ({reason}): {redact_uri(args.source)}", file=sys.stderr)
+        return 2
+    settings, db = _prepare(args)
+    model_path = Path(args.model) if args.model else settings.yolo_model_path
+    detector = UltralyticsYoloDetector(model_path=model_path, settings=settings)
+    pipeline = SharedPipeline(
+        settings, db, detector, dispatcher=AlertDispatcher.from_settings(settings)
+    )
+    result = pipeline.run_camera(
+        args.source,
+        args.store_id,
+        args.camera_id,
+        allow_live=True,
+        max_frames=args.max_frames,
+        auto_pos_audit=args.auto_pos_audit,
+        queue_size=args.queue_size,
+    )
+    _print_json(result.to_dict())
+    return 0 if result.status != "failed" else 1
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     settings, db = _prepare(args)
     if not settings.demo_allowed:
@@ -314,6 +369,27 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fps", type=float, default=None, help="Override source FPS.")
     p.add_argument("--auto-pos-audit", action="store_true")
     p.set_defaults(func=cmd_run_video)
+
+    p = sub.add_parser(
+        "camera-check",
+        help="Validate a camera/RTSP URL; never connects unless --probe and --allow-live are given.",
+    )
+    p.add_argument("--source", required=True)
+    p.add_argument("--probe", action="store_true")
+    p.add_argument("--allow-live", action="store_true")
+    p.add_argument("--timeout", type=float, default=5.0)
+    p.set_defaults(func=cmd_camera_check)
+
+    p = sub.add_parser("run-camera", help="Run the pipeline on a live camera/RTSP source (requires --allow-live).")
+    p.add_argument("--source", required=True)
+    p.add_argument("--store-id", default="store-1")
+    p.add_argument("--camera-id", default="cam-1")
+    p.add_argument("--model", default=None)
+    p.add_argument("--max-frames", type=int, default=None)
+    p.add_argument("--auto-pos-audit", action="store_true")
+    p.add_argument("--queue-size", type=int, default=None)
+    p.add_argument("--allow-live", action="store_true")
+    p.set_defaults(func=cmd_run_camera)
 
     p = sub.add_parser("demo", help="Run the synthetic demo (explicitly simulated, not real YOLO).")
     p.add_argument("--store-id", default="store-1")

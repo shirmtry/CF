@@ -43,10 +43,12 @@ Returns status, version, time, environment, mode, component status summary, `con
 |---|---|---|---|
 | GET | `/api/stores` | — | List stores |
 | POST | `/api/stores` | `{"store_id": "store-1", "name": "Store 1", "address": "", "timezone": "Asia/Ho_Chi_Minh"}` | Insert or update (201) |
-| GET | `/api/cameras?store_id=` | — | List cameras |
-| POST | `/api/cameras` | `{"camera_id": "cam-1", "store_id": "store-1", "name": "Entrance", "source_uri": "rtsp://...", "location": "front"}` | Insert or update (201) |
+| GET | `/api/cameras?store_id=` | — | List cameras (`source_uri` credentials are redacted as `<REDACTED>`) |
+| POST | `/api/cameras` | `{"camera_id": "cam-1", "store_id": "store-1", "name": "Entrance", "source_uri": "rtsp://...", "location": "front"}` | Insert or update (201); `source_uri` scheme/host/port validated |
+| GET | `/api/cameras/{camera_id}/status` | — | Camera configuration status without connecting (`LIVE` / `NOT_CONFIGURED` / `NOT_VERIFIABLE` / `ERROR`) |
+| POST | `/api/cameras/{camera_id}/probe` | `{"allow_live": false, "timeout_seconds": 5}` | Validates status; connects to the camera **only** when `allow_live=true`; URI credentials are never returned |
 
-Zones and pipeline runs auto-create stores/cameras if missing.
+Zones and pipeline runs auto-create stores/cameras if missing. IDs are validated as 1–64 chars of letters, digits, `.`, `_`, `-`; zone colors must be `#RRGGBB`; request bodies are capped by `STORE_ASSISTANT_MAX_REQUEST_BYTES` (413).
 
 ## Zones (Zone Editor)
 
