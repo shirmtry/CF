@@ -1,8 +1,8 @@
-# CP09 · Đánh giá YOLO và chuẩn bị huấn luyện trên Kaggle
+# CP09 · Huấn luyện Kaggle và đánh giá YOLO trên Windows
 
-Ngày 27/12/2026 · **BLOCKED** · Giữ nguyên YOLOv8n production.
+Ngày 27/12/2026 · **CP09-G đã gửi job** · Giữ nguyên YOLOv8n production.
 
-Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.json`. Chưa gọi API bằng tệp này. HTTP 401 thuộc lần kiểm tra **trước** CP09-E. Chưa gửi job, chưa tải dữ liệu lên Kaggle và chưa huấn luyện model mới. Các phép đo dùng YOLOv8n gốc và các bản xuất ONNX trên Windows CPU và Intel UHD DirectML với dữ liệu mô phỏng công khai. [Hướng dẫn chạy lại và tiếp tục](../../training/README.md) · [Cấu hình](../../configs/cp09.json) · [Nguồn và SHA-256](../../configs/cp09-sources.json).
+Tiếp tục từ `67a417c7f34b77661a430926943149e3b0c25dd2`. PowerShell xác nhận đúng tệp `C:\Users\dinht\.kaggle\kaggle.json` bằng `Test-Path` và `Get-Item`. Hai trường JSON hợp lệ. CLI 2.2.6 và kagglesdk 0.1.40 sử dụng biến môi trường của tiến trình, không tạo cache đăng nhập. [Cách chạy](../../training/README.md) · [Cấu hình](../../configs/cp09.json) · [Nguồn và SHA-256](../../configs/cp09-sources.json).
 
 ## Trạng thái kiểm chứng
 
@@ -10,19 +10,34 @@ Phiên tiếp tục không tìm thấy tệp được phép `C:\.kaggle\kaggle.j
 |---|---|
 | Khôi phục CP08 | `D:\CF`, `main` sạch, origin `shirmtry/CF`. HEAD, origin/main, GitHub API và `ls-remote` cùng trả `d45820498cb7743a846e87d4f372ef71e55aef37` trước khi sửa |
 | Khôi phục CP09-D | `main`, `origin/main` và `git ls-remote` trùng `c8794b73e86b9d77522bacb04452849590dc9f1a`. Đã xác minh các tổ tiên CP08, CP09-A/B/C. Hai README CP09 chưa được Git theo dõi ở D. Cả hai tệp cấu hình đã được theo dõi |
-| Xác thực Kaggle | `BLOCKED`. CLI 2.2.6 chạy được trong môi trường D, kagglesdk 0.1.40. Thiếu tệp được cấp phép. Không dùng lại biến có sẵn hay thử đường dẫn khác. Không có mã HTTP mới |
-| Kaggle GPU | `NOT_VERIFIABLE`. Chưa xác nhận quyền tài khoản, GPU, VRAM, thời lượng phiên hay quota. T4 và 7.200 giây chỉ là yêu cầu của script |
-| Training | `BLOCKED`. Chưa có run ID Kaggle, loss, log epoch, đánh giá overfit, metrics ứng viên, `best.pt`, `last.pt` hay SHA-256 ứng viên |
+| Xác thực Kaggle | PASS. API xác nhận token hoạt động và danh tính trùng khớp |
+| Quyền tài khoản | PASS. Đọc được notebook cá nhân và tạo được một job riêng tư |
+| Quota GPU | PASS trước khi gửi. 108.000 giây, đã dùng 0, đặt trước 0 |
+| GPU Kaggle | Đã yêu cầu T4. Model GPU thực tế, VRAM, PyTorch và CUDA cần bằng chứng từ worker |
+| Runtime | `QUEUED` lúc 16:00 UTC. Chưa xác nhận cấp máy |
+| Training | Job `cp09-5e059256317d` phiên bản 1, giới hạn 7.200 giây. Chưa có log epoch hoặc checkpoint |
 | Kaggle GPU inference | `NOT_VERIFIABLE` cho cả hai model. Chưa có so sánh CPU trước và sau fine-tune |
-| Windows GPU | PASS cho ONNX 384×640 qua Intel UHD Graphics và DirectML. PyTorch 2.16.0+cpu, CUDA false. Chưa tích hợp DirectML vào detector production |
+| Windows GPU | PASS với graph ONNX baseline 384×640 trên Intel UHD qua DirectML và [pipeline thử nghiệm](windows-pipeline-g.json). PyTorch Windows dùng CPU |
 | Windows CPU | Đã đo baseline và hai bản xuất ONNX. Cả ba chạy qua pipeline, xem bên dưới |
 | Regression trước CP09-E | 163/163 PASS trong 208,75 giây. 136 test trước CP09, 27 test CP09. Đã đối chiếu log và JUnit `.cache/cp09/check-5f0bf7ee2e59462ab84f2d7fed0ff8e7/regression.*`. Không có lỗi hay bỏ qua |
 | Regression CP09-H/I | [180/180 PASS](../test-results.md) trong 208,85 giây, 0 lỗi, 0 bỏ qua. 136 test nền và 44 test CP09. Giữ nguyên trọng số và logic ứng dụng |
-| Git | Khôi phục hai README tại `0ad9a3b`, xác thực `73b7157`, audit `488df3e`, đánh giá baseline `1c0d436`. Mỗi lần push đã đối chiếu SHA trên GitHub. [Lịch sử](../progress.md) |
+| Regression CP09-G | [187/187 PASS](../test-results.md) trong 205,59 giây. Không có lỗi hoặc bỏ qua |
+| Git | Khôi phục hai README tại `0ad9a3b`, xác thực `73b7157`, audit `488df3e`, đánh giá baseline `1c0d436`. Xác thực CP09-G `cdd229e`, pipeline DirectML `9a38898`. Mỗi lần push đã đối chiếu SHA trên GitHub. [Lịch sử](../progress.md) |
 
-Không lưu thông tin xác thực mới. Mã tạo job, kiểm tra GPU, xác minh tệp và xử lý lỗi đã được kiểm thử ngoại tuyến. Chưa xác minh việc thực thi từ đầu đến cuối trên hạ tầng Kaggle. Tiếp tục từ bước `check` sau khi có tệp JSON hợp lệ tại đúng đường dẫn được phép. Không gửi khóa trong chat.
+### CP09-G · Xác minh job và tích hợp Windows
 
-### CP09-E · Kiểm tra tài khoản ngày 27/12/2026
+Kaggle đã nhận job lúc 15:53 UTC. API đọc lại đúng phiên bản 1, riêng tư, GPU bật, machine shape `NvidiaTeslaT4`. Mã script trùng khớp bản sinh từ `cdd229e`, SHA-256 `82651b2d80cd74b8a130e07fdbcd3d97afb5cebe412f5bbf5b56d22f4f26d577`. Script kiểm tra VRAM trống tối thiểu 6.144 MiB, nhân ma trận trên `cuda:0` và đồng bộ thiết bị trước khi cài gói, tải nguồn train/val và huấn luyện. Tập retail không được gửi vào job. Hàng đợi không chứng minh đã có GPU.
+
+[ONNX Runtime 1.24.4 và SharedPipeline](windows-pipeline-g.json) dùng một session cho cả 144 JPEG validation và 12 frame video camera 0364, mỗi provider trong tiến trình riêng. Trace làm nóng chỉ có node thuộc provider đã chọn. CPU và DirectML cùng đạt 529 TP, 10 FP, 215 FN trên 744 người ở confidence 0,35. Trên video, cả hai cho 108 detection, 9 track ByteTrack, 9 lượt vào/ra vùng, 9 đối soát POS mô phỏng và 18 ảnh evidence khớp SHA-256. Mỗi lượt có DB mới. Tắt CPU fallback của graph DirectML, vẫn chạy letterbox và NMS trên CPU.
+
+| Provider baseline | p95 suy luận, ms | FPS suy luận | p95 đến hết analytics, ms | Toàn bộ 12 frame gồm ghi ảnh và POS, giây |
+|---|---:|---:|---:|---:|
+| CPU 8 luồng | 32,871 | 37,499 | 43,970 | 5,6235 |
+| Intel UHD DirectML | 33,337 | 34,024 | 41,355 | 6,6983 |
+
+Một lượt mỗi provider, không dùng để cam kết hiệu năng trên video cửa hàng. Lần thử ban đầu dừng khi đọc số liệu vì chưa bật `record_frame_timings`. Đã bật cờ trong bài thử và chạy lại trong thư mục mới. Bản chưa hoàn tất được giữ riêng, không đưa vào bảng.
+
+### Lịch sử CP09-E · Trước khi có đường dẫn chính xác
 
 | Hạng mục | Trạng thái | Bằng chứng |
 |---|---|---|
@@ -61,11 +76,11 @@ Biến đổi đã thực hiện gồm lấy mẫu giữa từng khoảng thời
 - Đã tái tạo độc lập từ 9 video và 7 tệp MOT tại `.cache/cp09/recheck-f9ace4ed87/dataset/`. Kết quả trùng `eval02` đến từng byte của 576 JPEG và 576 tệp nhãn. SHA-256 của `samples.json` là `a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf`. [Kiểm tra lại sau khi giải mã JPEG](recheck-f9ace4ed87.json) ghi 4.310 hộp thuộc lớp person, 14 ảnh nền đã duyệt, 0 ảnh hỏng, 0 nhãn sai, 0 ảnh trùng và 0 cặp gần trùng khác tập. Sau nén JPEG có 3/5/1 cặp gần trùng nội bộ train/val/test theo cùng ngưỡng dHash, khác 1/2/1 trước nén ở bảng trên.
 - Tải lại trọng số gốc từ bản phát hành v8.3.0 vào thư mục riêng. Dung lượng và SHA-256 trùng model production. Đối chiếu tài liệu Ultralytics về YOLOv8, mặc định AGPL-3.0 cho model huấn luyện từ trọng số này. Cần rà soát quyền sử dụng trước khi phân phối hay triển khai đóng mã nguồn.
 - PyPI trả HTTP 404 cho phiên bản `idna==3.23` trong script cũ. Đổi sang `3.22` như bản khóa Windows. Kiểm tra metadata thành công cho cả 10 phiên bản. Đã tạo và tuần tự hóa yêu cầu riêng tư bằng SDK 0.1.40 ngoại tuyến, biên dịch script và kiểm tra loại trừ nguồn test. Bộ test CP09 đạt 40/40 trong 2,53 giây tại `.cache/cp09/check-003b3664a6/`.
-- Bước kiểm tra CUDA nay yêu cầu nhân ma trận trên `cuda:0`, đồng bộ và xác minh kết quả trước khi tải dữ liệu hoặc huấn luyện. Chỉ có kiểm thử ngoại tuyến cho bước này. Chưa có `gpu-smoke.json` thực tế. Nếu runtime gián đoạn, giữ các tệp có thể lấy lại tách khỏi model hợp lệ. Không tự gửi lại job.
+- Tại CP09-F, chỉ có kiểm thử ngoại tuyến cho phép nhân ma trận CUDA. Nếu runtime gián đoạn, giữ các tệp tải được tách khỏi model hợp lệ. Không tự gửi lại job.
 
-## CP09-G/H/I · Tình trạng huấn luyện và đo lại trên Windows
+## CP09-H/I · Đối chứng Windows trước khi tiếp tục G
 
-**G bị chặn** trước khi gửi job. Run ID, GPU Kaggle, thời gian train, loss, overfit, checkpoint và SHA-256 ứng viên chưa có. H/I hoàn thành phần baseline. Bảng sau dùng cùng 144 ảnh validation với 744 người, FP32, batch 1 và đầu vào 640×640. [Dữ liệu lần đo vuông](win-f9a1-square/windows.json) · [Lần đo ngang](win-f9a1-wide/windows.json) · [Benchmark so sánh provider](windows-providers.json).
+Khi đo baseline tại `1c0d436` chưa có ứng viên. Bảng sau dùng cùng 144 ảnh validation với 744 người, FP32, batch 1 và đầu vào 640×640. [Dữ liệu lần đo vuông](win-f9a1-square/windows.json) · [Lần đo ngang](win-f9a1-wide/windows.json) · [Benchmark so sánh provider](windows-providers.json).
 
 | Model | P | R | mAP50 | mAP50–95 | p50 / p95 ms | FPS | RSS MiB | TP / FP / FN |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -124,7 +139,7 @@ Dùng 12 frame liên tiếp đầu video 0656 với `source_label` đánh dấu 
 
 ## Danh mục model ngoài Git
 
-Cả hai bản xuất đều đến từ [YOLOv8n pretrained COCO](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt), 80 lớp. Nguồn model dùng [điều khoản Ultralytics YOLOv8](https://docs.ultralytics.com/models/yolov8/#what-license-does-yolov8-use), mặc định AGPL-3.0, có lựa chọn Enterprise. Giấy phép CC BY 4.0 áp dụng cho tập NVIDIA. Chưa xác minh điều kiện triển khai thương mại của dự án. Chưa có lần fine-tune CP09.
+Cả hai bản xuất đều đến từ [YOLOv8n pretrained COCO](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt), 80 lớp. Nguồn model dùng [điều khoản Ultralytics YOLOv8](https://docs.ultralytics.com/models/yolov8/#what-license-does-yolov8-use), mặc định AGPL-3.0, có lựa chọn Enterprise. Giấy phép CC BY 4.0 áp dụng cho tập NVIDIA. Chưa xác minh điều kiện triển khai thương mại của dự án.
 
 | Tệp dưới `models/` | Run đánh giá | Byte | SHA-256 |
 |---|---|---:|---|

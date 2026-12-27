@@ -1,6 +1,13 @@
 # Test Results — AI Store Assistant
 
-## CP09 · Windows 27/12/2026
+## CP09-G · Kiểm tra Windows ngày 27/12/2026
+
+**187 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** ở `9a38898`. Pytest mất 205,59 giây. JUnit ghi 205,477 giây và 187 tên bài duy nhất thuộc 24 tệp, gồm 136 bài nền và 51 bài CP09. Đã chạy Windows E2E và YOLO thật. Thư mục `.cache/cp09/check-g-056ece5ce5/` có `regression.xml` SHA-256 `ea6312e0c104b07acc387aa9cbd15a4dce41769168862cca8b39ffbb38d42e83` và `regression.txt` SHA-256 `c45b32115a7416b78f04029dafc33de8a6fd04af977b5ae5443035b96b33b76c`.
+
+- `cdd229e` đạt 49/49 bài CP09 trong 9,36 giây tại `.cache/cp09/check-g-41d727fefd/`. Kiểm tra tài khoản thật và quota là các lệnh riêng ngoài pytest.
+- `9a38898` đạt 51/51 bài CP09 trong 2,08 giây tại `.cache/cp09/check-g-414bf22d85/`. Hai lượt chạy thật trên [CPU và DirectML](cp09/windows-pipeline-g.json) xác minh thêm pipeline trên camera validation. Các bài kiểm tra CUDA giả lập không thay thế phép tính thật.
+
+## Trước CP09-G · Windows 27/12/2026
 
 **180 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 208,85 giây theo pytest. JUnit ghi 208,721 giây, 180 tên bài duy nhất trong 24 tệp. Trên Windows, Python 3.11.9, pytest 9.2.0. Mã đã kiểm tra tại `1c0d436937b34192965e2bf1a6e302a7adcadc32`. Tổng gồm 136 test nền và 44 test CP09.
 

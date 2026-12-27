@@ -1,14 +1,14 @@
 # RESUME STATE — AI Store Assistant
 
-Cập nhật ngày 27/12/2026. **CP09 BLOCKED** ở bước xác thực Kaggle. **180 PASS, 0 FAIL, 0 bỏ qua** cho Windows. Xem [báo cáo CP09](cp09/README.md), [tiến độ](progress.md), [test](test-results.md), [benchmark](benchmark-results.md), [quyền riêng tư](security-privacy-review.md) và [giới hạn triển khai](blockers.md).
+Cập nhật ngày 27/12/2026. **CP09-G đã xác thực Kaggle và gửi job riêng tư**. Đã kiểm chứng pipeline Windows với ONNX Runtime CPU và Intel UHD DirectML. Xem [báo cáo CP09](cp09/README.md), [tiến độ](progress.md), [kiểm thử](test-results.md), [benchmark](benchmark-results.md) và [giới hạn triển khai](blockers.md).
 
 ## Tiếp tục CP09 từ đây
 
-1. Kiểm tra Git theo lệnh bên dưới. Khi khôi phục, đầu `main` là `c8794b73e86b9d77522bacb04452849590dc9f1a`. Đã xác minh CP08 `d45820498cb7743a846e87d4f372ef71e55aef37` và CP09-A đến D trong lịch sử GitHub. Hai README có sẵn đã được push tại `0ad9a3b`, tiếp theo là E `73b7157`, F `488df3e` và H/I phần baseline `1c0d436937b34192965e2bf1a6e302a7adcadc32`. Báo cáo J là commit kế tiếp. Không tạo lại repository hay xóa đầu ra cũ.
-2. Tại 15:39 UTC ngày 27/12/2026, lệnh `check` vẫn trả `FileNotFoundError` trước API. Chỉ đọc `C:\.kaggle\kaggle.json` để xác thực, không dò tệp hoặc tìm thông tin đăng nhập khác. Khi tệp đã được cung cấp, chạy `& .\scripts\cp09-kaggle.ps1 -Action check` từ thư mục dự án. Không gửi thông tin đăng nhập qua chat. Chưa có quota hoặc GPU đã xác minh. Không suy ra hết hạn mức từ HTTP 401 cũ.
-3. Chưa gửi job, không có run ID để `collect`. Theo [hướng dẫn training](../training/README.md), chỉ `submit` một lần khi xác thực hợp lệ và còn đủ thời gian. Yêu cầu GPU T4 trong tối đa 7.200 giây. Worker phải kiểm tra phép tính CUDA trước khi train. Giữ `.cache/cp09/submissions/` và `.cache/cp09/downloads/` nếu kết nối gián đoạn. Nếu job đã được cấp phiên bản, tiếp tục bằng `collect` thay vì gửi thêm job.
-4. Dùng `eval02` hoặc `recheck-f9ace4ed87` trong `.cache/cp09/`, hai bản có cùng SHA-256 danh mục. Tập NVIDIA 2024 CC BY 4.0, 384/144/48 ảnh train/val/test, lớp duy nhất person. [Cấu hình](../configs/cp09.json) seed 9027, YOLOv8n, 640 px, batch 8, AdamW, 20 epoch tối đa. Không dùng retail test để chọn model. Không tái sử dụng tên thư mục đầu ra. Bản sao báo cáo trước khi cập nhật nằm trong `.cache/cp09/resume-67ee480962/`.
-5. Chưa có `best.pt` hoặc `last.pt`. Chỉ sau khi xác minh đầu ra GPU mới so sánh A/B/C/D cùng điều kiện, kiểm tra Windows và đánh giá lại regression. Các bản baseline mới ở `models/cp09/win-f9a1-square/` và `models/cp09/win-f9a1-wide/`. DirectML được đo riêng trên Intel UHD, không được kích hoạt trong ứng dụng. Model mặc định vẫn là `models/yolov8n.pt` với SHA-256 `f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36`. Rollback bằng cách bỏ tùy chọn model thử nghiệm. Chưa phê duyệt thay model.
+1. Khi tiếp tục CP09-G, HEAD, origin/main và GitHub cùng ở `67a417c7f34b77661a430926943149e3b0c25dd2`. Bản sao mã, cấu hình và báo cáo trước khi sửa ở `.cache/cp09/resume-g-1c75bb04dc/`. Giữ nguyên repository và các đầu ra cũ. Không thực hiện lại CP09-A đến F.
+2. Chỉ đọc `C:\Users\dinht\.kaggle\kaggle.json`. Chạy `& .\scripts\cp09-kaggle.ps1 -Action check` trong tiến trình PowerShell riêng. Đã xác nhận tệp, JSON, tài khoản khớp và quyền đọc notebook cá nhân. Trước khi gửi, API trả 108.000 giây GPU, đã dùng 0 và đặt trước 0. `check` không cấp runtime.
+3. Job GPU T4 riêng tư `cp09-5e059256317d` phiên bản 1 được Kaggle chấp nhận lúc 15:53 UTC. Không gửi lại. Khi chưa có model đã xác minh và không còn tiến trình giám sát, dùng `& .\scripts\cp09-kaggle.ps1 -Action collect -RunId cp09-5e059256317d -Version 1` theo [hướng dẫn](../training/README.md). Giữ biên nhận trong `.cache/cp09/submissions/` và dữ liệu tải về trong `.cache/cp09/downloads/`.
+4. Dùng `eval02` hoặc `recheck-f9ace4ed87` trong `.cache/cp09/`, hai bản có cùng SHA-256 danh mục. Tập NVIDIA 2024 CC BY 4.0, 384/144/48 ảnh train/val/test, lớp duy nhất person. [Cấu hình](../configs/cp09.json) seed 9027, YOLOv8n, 640 px, batch 8, AdamW, 20 epoch tối đa. Không dùng retail test để chọn model. Không tái sử dụng tên thư mục đầu ra.
+5. Chưa có `best.pt` hoặc `last.pt`. Chỉ sau khi xác minh đầu ra GPU mới so sánh A/B/C/D cùng điều kiện, kiểm tra Windows và đánh giá lại regression. Các bản baseline mới ở `models/cp09/win-f9a1-square/` và `models/cp09/win-f9a1-wide/`. DirectML đã chạy với SharedPipeline trong môi trường thử nghiệm, không bật trong production. Model mặc định vẫn là `models/yolov8n.pt` với SHA-256 `f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36`. Rollback bằng cách bỏ tùy chọn model thử nghiệm. Chưa phê duyệt thay model.
 
 ## Mục tiêu dự án
 
@@ -99,7 +99,7 @@ cd D:\CF\ai-store-assistant
 ## Cấu trúc chính
 
 - `store_assistant/`: config, domain, resilience, storage, zones, ingestion, detection, tracking, analytics, pos, evidence, alerts, pipeline, api, dashboard, benchmarks, demo, cli.
-- `tests/` có 24 tệp test, 180 bài kiểm thử. `training/` chứa quy trình CP09 độc lập với ứng dụng.
+- `tests/` có 24 tệp test, 187 bài kiểm thử. `training/` chứa quy trình CP09 độc lập với ứng dụng.
 - `docs/` có ARCHITECTURE.md, API.md, WINDOWS_SETUP.md, POS_FORMAT.md, INTEGRATION.md và OPERATIONS.md.
 - `config/`: zones.example.json, pos_sample.csv.
 - `reports/` có tiến độ, giới hạn, kết quả test, benchmark và JSON, kiểm tra bảo mật, môi trường và thông tin khôi phục.

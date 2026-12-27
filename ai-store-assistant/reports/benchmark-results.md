@@ -2,7 +2,7 @@
 
 ## CP09 · Windows validation on NVIDIA simulated scenes
 
-Only the original YOLOv8n weights and their exports were measured. No Kaggle GPU job ran. See the [CP09 report](cp09/README.md) for accuracy, confusion counts, model sizes and hashes. Across [previous runs](cp09/windows-repeat.json) combined with the original [square](cp09/windows-baseline.json) and [wide](cp09/windows-wide.json) reports, verified median p50/p95/FPS values were 34.333/44.259/28.560 for auto-padded PyTorch, 50.913/60.807/19.478 for square ONNX and 30.527/38.574/32.276 for wide ONNX.
+This baseline section covers the original YOLOv8n weights and their exports. The [CP09-G pipeline check](cp09/windows-pipeline-g.json) also ran the same ONNX graph in a dedicated CPU session and a dedicated DirectML session through ByteTrack, simulated POS auditing and evidence storage. See the [CP09 report](cp09/README.md) for accuracy, confusion counts, model sizes and hashes. Across [previous runs](cp09/windows-repeat.json) combined with the original [square](cp09/windows-baseline.json) and [wide](cp09/windows-wide.json) reports, verified median p50/p95/FPS values were 34.333/44.259/28.560 for auto-padded PyTorch, 50.913/60.807/19.478 for square ONNX and 30.527/38.574/32.276 for wide ONNX.
 
 The new [square](cp09/win-f9a1-square/windows.json) and [wide](cp09/win-f9a1-wide/windows.json) runs used Ultralytics 8.4.262 and ONNX Runtime CPU 1.32.0. Each process measured 144 validation images after five warmups, batch one, FP32, person class, confidence 0.35 and NMS IoU 0.45. Single-run numbers exclude image reads, tracking and evidence. Each backend also passed a separate 12-frame integration check on camera 0364. The retail test set was excluded.
 
