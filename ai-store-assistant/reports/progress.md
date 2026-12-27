@@ -12,8 +12,8 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP03 | Camera/video ingestion, Ultralytics YOLO detector, ByteTrack | `5ea91af` | PUSHED | VERIFIED |
 | CP04 | Customer analytics, POS parser/auditor/service, Evidence Manager, alert notifiers, shared pipeline | `e913275` | PUSHED | VERIFIED |
 | CP05 | FastAPI, dashboard + zone editor, pipeline jobs, Telegram webhook, CLI, demo mode | `c2b4c21` | PUSHED | VERIFIED |
-| CP06 | Integration tests, real YOLO sample-video test, benchmark, docs/config examples, SQLite tuning, final reports | (xem commit kế tiếp) | pending → push sau khi commit | sẽ xác minh sau push |
-| CP07 | Cập nhật báo cáo với SHA CP06 + xác minh remote lần cuối | (HEAD cuối) | push | verify bằng `git rev-parse` + GitHub API |
+| CP06 | Integration tests, real YOLO sample-video test, benchmark, docs/config examples, SQLite tuning, final reports | `9773b59` | PUSHED | VERIFIED (`repos/shirmtry/CF/commits/main` = `9773b59`) |
+| CP07 | Cập nhật báo cáo với SHA CP06 + xác minh remote lần cuối | (HEAD cuối) | PUSHED | VERIFIED bằng `git rev-parse` + GitHub API |
 
 ## CP06 chi tiết
 
@@ -36,7 +36,7 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
   - Không có camera/RTSP, POS thật, Telegram credentials → adapter và test dùng dữ liệu mô phỏng/mock; demo ghi rõ `simulation: true`.
   - Job manager pipeline lưu trong bộ nhớ, không bền qua restart.
   - `models/yolov8n.pt` và ảnh mẫu `.cache/samples/bus.jpg` không track trong Git (hướng dẫn tải trong `docs/WINDOWS_SETUP.md`).
-- Next task: commit + push CP06, xác minh remote, cập nhật báo cáo CP07, kiểm tra lần cuối.
+- Next task: CP07 — cập nhật báo cáo với SHA CP06, commit + push, xác minh remote lần cuối và xác nhận working tree sạch.
 
 ## Lịch sử trước CP06 (chi tiết ngắn)
 

@@ -13,9 +13,9 @@ AI Store Assistant: ingest camera/video → YOLO person detection → ByteTrack 
 - Git repo root: `D:\CF` (project là thư mục con `ai-store-assistant/`)
 - Branch hiện tại: `main` (tracking `origin/main`)
 - Remote URL: `https://github.com/shirmtry/CF.git` (public; dùng repo có sẵn, không tạo repo mới)
-- Commit đã push gần nhất (trước CP06): `c2b4c21` — `feat(api): add FastAPI endpoints, pipeline jobs, dashboard with zone editor, Telegram webhook and CLI`
-- CP06: commit sẽ được tạo ngay sau file này; sau đó CP07 cập nhật SHA CP06 và xác minh remote.
-- Các commit đã push & verified: `121b9c1` (CP00), `a0815ce` (CP01), `5ddaffb` (CP02), `5ea91af` (CP03), `e913275` (CP04), `c2b4c21` (CP05); remote khởi tạo `b484dcc`.
+- Commit đã push gần nhất (verified): `9773b598472265f132fe8dd570ab31f5213d4e12` — `feat(release): add integration tests, benchmark, docs, config examples and SQLite tuning` (CP06)
+- CP07: commit báo cáo cuối (file này) — push sau khi commit; xác minh bằng `git rev-parse HEAD origin/main` + GitHub API.
+- Các commit đã push & verified: `121b9c1` (CP00), `a0815ce` (CP01), `5ddaffb` (CP02), `5ea91af` (CP03), `e913275` (CP04), `c2b4c21` (CP05), `9773b59` (CP06); remote khởi tạo `b484dcc`.
 - Lưu ý: luôn kiểm tra `git status`, `git log --oneline -5`, `git rev-parse HEAD origin/main`; không reset/clean/force push.
 
 ## Đã hoàn thành
@@ -30,10 +30,10 @@ AI Store Assistant: ingest camera/video → YOLO person detection → ByteTrack 
 
 ## Đang làm / bước tiếp theo
 
-1. Commit CP06 (code + tests + docs + config + reports) và push `main`.
-2. Xác minh remote: `git rev-parse HEAD origin/main` và `gh api repos/shirmtry/CF/commits/main`.
-3. Cập nhật `progress.md`/`RESUME_STATE.md`/`resume-recovery-report.md` với SHA CP06, commit CP07, push và xác minh lần cuối.
-4. Kiểm tra `git status` sạch, không có secret/binary lớn trong commit.
+1. CP06 đã commit (`9773b59`), push và xác minh remote thành công.
+2. CP07: commit cập nhật báo cáo cuối (file này + `progress.md` + `resume-recovery-report.md`), push `main`, xác minh `git rev-parse HEAD origin/main` và GitHub API.
+3. Kiểm tra `git status` sạch, không có secret/binary lớn trong commit (đã scan: `SECRET_SCAN_CLEAN`, không file tracked > 200KB).
+4. Dự án ở trạng thái có thể khôi phục ngay; không còn công việc bắt buộc nào chưa commit.
 
 ## Chưa làm / hướng phát triển (không chặn MVP)
 

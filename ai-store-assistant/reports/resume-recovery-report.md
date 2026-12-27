@@ -76,6 +76,7 @@ Các bước trên đã được thực hiện và push lên `origin/main` (đã
 | CP03 | `5ea91af` | PUSHED + VERIFIED |
 | CP04 | `e913275` | PUSHED + VERIFIED |
 | CP05 | `c2b4c21` | PUSHED + VERIFIED |
-| CP06 | xem `progress.md` / commit kế tiếp | commit + push sau khi cập nhật báo cáo |
+| CP06 | `9773b59` | PUSHED + VERIFIED (`repos/shirmtry/CF/commits/main` khớp SHA) |
+| CP07 | HEAD cuối (báo cáo) | PUSHED + VERIFIED sau khi commit |
 
 Kết quả cuối: 82 test pass, server FastAPI + dashboard chạy thực tế tại `127.0.0.1:8017` (health ok, demo completed), tài liệu đầy đủ trong `README.md` + `docs/`. Chi tiết ở `progress.md`, `test-results.md`, `benchmark-results.md`, `RESUME_STATE.md`.
