@@ -20,6 +20,15 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP08-C | Timeout, kết nối lại camera và hàng đợi frame | `b7acea9` | PUSHED | Trong lịch sử `main` |
 | CP08-D | POS webhook, đối soát và trạng thái xác minh | `36ef846` | PUSHED | Trong lịch sử `main` |
 | CP08-E | Bộ benchmark CPU, RAM, queue, evidence và độ ổn định | `004cfb2` | PUSHED | `git ls-remote origin refs/heads/main` |
+| CP08-E | Xác minh trên Windows và lưu ba báo cáo JSON | `cd3065f` | PUSHED | SHA trùng `refs/heads/main` |
+| CP08-F | Bảo mật, quyền riêng tư, Windows E2E, regression và tài liệu API | `8b433f9` | PUSHED | SHA trùng `refs/heads/main` và GitHub API |
+
+## CP08-F xác minh và tổng kết
+
+- Commit mã `8b433f9cbbb4b2accedb25419fac3dec3a3e1287` có cha là `cd3065f9eb0b7fb6191649dfda70f7daf5d2bb4f`. Ngày 27/12/2026 lúc 13:58 UTC, GitHub API `GET /repos/shirmtry/CF/commits/main` trả `200` với đúng hai SHA này. `git ls-remote --symref origin HEAD refs/heads/main` xác nhận nhánh mặc định `main` tại cùng commit.
+- [Kiểm tra quyền riêng tư](security-privacy-review.md) bao gồm 102 tệp, 17 đường dẫn cần bỏ qua, giới hạn thông tin ở health, webhook Telegram, quyền mở camera và lọc nhật ký. Đã giữ nguyên bài E2E người dùng có sẵn và thêm 5 test riêng.
+- [Regression Windows](test-results.md) đạt **136 PASS, 0 FAIL, 0 bỏ qua** trong 249,42 giây. Bài E2E chạy riêng đạt PASS trong 22,74 giây. Kiểm tra riêng chế độ production trên loopback cũng PASS. Các bài chạy riêng trùng với một phần bộ regression, không cộng dồn.
+- Không có dữ liệu thật để xác nhận RTSP, POS bên ngoài, Telegram và webhook đi. Không xác nhận hiệu năng trên GPU. Các giới hạn khác được ghi tại [blockers.md](blockers.md).
 
 ## CP08-E kiểm tra lại trên Windows
 
@@ -28,7 +37,7 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 - Hai lần đo mới hoàn thành cả năm phần cục bộ. Xem [kết quả và dữ liệu gốc](benchmark-results.md#cp08-e-windows-verification) để đối chiếu với lần trước. RTSP chưa xác minh.
 - `pytest` cho `test_cp08_perf.py`, `test_integration.py`, `test_pipeline.py`, `test_evidence.py` và `test_cp08_camera.py` đạt **30 PASS, 0 FAIL, 0 bỏ qua** trong 59,77 giây. Test YOLO trên video mẫu đã chạy. Log và JUnit nằm ở `.cache/cp08-20261227-2021/cp08-e.{txt,xml}`.
 
-## CP06 chi tiết
+## Lịch sử CP06
 
 - Mission: Hoàn thiện integration tests, benchmark, tài liệu, cấu hình mẫu, tối ưu SQLite và báo cáo cuối.
 - Branch: `main`
@@ -49,7 +58,7 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
   - Không có camera/RTSP, POS thật, Telegram credentials → adapter và test dùng dữ liệu mô phỏng/mock; demo ghi rõ `simulation: true`.
   - Job manager pipeline lưu trong bộ nhớ, không bền qua restart.
   - `models/yolov8n.pt` và ảnh mẫu `.cache/samples/bus.jpg` không track trong Git (hướng dẫn tải trong `docs/WINDOWS_SETUP.md`).
-- Next task: CP07 — cập nhật báo cáo với SHA CP06, commit + push, xác minh remote lần cuối và xác nhận working tree sạch.
+- CP07 sau đó đã ghi nhận SHA CP06 tại `a8ff5c5`.
 
 ## Lịch sử trước CP06 (chi tiết ngắn)
 

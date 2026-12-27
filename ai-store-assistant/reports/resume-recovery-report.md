@@ -1,5 +1,19 @@
 # Báo cáo khôi phục phiên — Resume Recovery Report
 
+## CP08 · Tiếp tục ngày 27/12/2026
+
+Đã dùng nguyên workspace `D:\CF\ai-store-assistant`. Git root là `D:\CF`. Trước khi chạy, local và GitHub cùng ở `004cfb2` trên `main`, sau CP07 `a8ff5c5`. Index trống. Hai tệp đã sửa và một tệp chưa track được đọc và đối chiếu SHA-256. Bản sao nguyên trạng nằm trong `.cache/cp08-20261227-2021/resumed-*`.
+
+| Tệp lúc tiếp tục | SHA-256 ban đầu | Xử lý |
+|---|---|---|
+| `README.md` | `f46a94280794fc263be025224c79ec45963db819060408a7e1e6216f084647fe` | Giữ phần CP08 đang viết, cập nhật kiểm thử, benchmark và các lưu ý quyền riêng tư |
+| `requirements.txt` | `c4b93a1e8b4a8cd9c665dbdadbcad820c4000cfaefc96e3b02801f3d8ce4a0cd` | Giữ nguyên tệp trong `cd3065f`, bổ sung cùng phụ thuộc vào metadata gói |
+| `tests/test_cp08_windows_e2e.py` | `9a18051e3379b0722ace6e8d621d86059d3e2e1cc5079b3f2f37e96493339b02` | Chạy riêng và trong regression, đưa nguyên trạng vào `8b433f9` |
+
+Giữ nguyên `.cache/benchmarks/cp08-full.json` và `.cache/pytest-cp08-final.txt` của lần trước. Lần tiếp tục dùng thư mục khác, không khởi tạo lại repo, không dùng agent song song và không retry vô hạn. Xem [trạng thái hiện tại](RESUME_STATE.md) và [tiến độ](progress.md).
+
+## Lịch sử khôi phục trước CP08
+
 Thời điểm khảo sát: 2026-12-27 (UTC khoảng 06:35). Workspace: `D:\CF`. Dự án: `D:\CF\ai-store-assistant`.
 
 ## 1. Kết luận nhanh
@@ -77,6 +91,6 @@ Các bước trên đã được thực hiện và push lên `origin/main` (đã
 | CP04 | `e913275` | PUSHED + VERIFIED |
 | CP05 | `c2b4c21` | PUSHED + VERIFIED |
 | CP06 | `9773b59` | PUSHED + VERIFIED (`repos/shirmtry/CF/commits/main` khớp SHA) |
-| CP07 | HEAD cuối (báo cáo) | PUSHED + VERIFIED sau khi commit |
+| CP07 | `a8ff5c5` | PUSHED + VERIFIED qua lịch sử `main` |
 
 Kết quả cuối: 82 test pass, server FastAPI + dashboard chạy thực tế tại `127.0.0.1:8017` (health ok, demo completed), tài liệu đầy đủ trong `README.md` + `docs/`. Chi tiết ở `progress.md`, `test-results.md`, `benchmark-results.md`, `RESUME_STATE.md`.

@@ -1,6 +1,14 @@
-# Môi trường — Environment Report (CP00 → CP01)
+# Môi trường — Environment Report (CP00 → CP08)
 
 Workspace: `D:\CF`. Project: `D:\CF\ai-store-assistant`. Tất cả môi trường và cache được cài riêng trên ổ `D:`; không sử dụng Python/FFmpeg trên `C:`, không dùng Linux/WSL/Docker.
+
+## CP08 · Xác minh ngày 27/12/2026
+
+- Giữ môi trường sẵn có. `sys.platform` là `win32`, `platform.platform()` trả `Windows-10-10.0.26100-SP0`. Chạy `D:\CF\ai-store-assistant\.venv\Scripts\python.exe` với Python 3.11.9 tại `D:\CF\tools\python311\tools`. Kiểm tra các mục `sys.path` đều thuộc `D:\CF`.
+- SQLite 3.45.1, psutil 7.2.2, pytest 9.2.0, httpx 0.29.0, FastAPI 0.168.5, Uvicorn 0.58.0, ultralytics 8.4.262 và torch 2.16.0+cpu. Cả ba báo cáo CP08 có 16 CPU logic, `cuda_available=false`.
+- Nạp `D:\CF\tools\env.ps1` rồi tách các thư mục dữ liệu, log, cấu hình tạm và kết quả trong `.cache\cp08-20261227-2021`. Mỗi nhóm pytest dùng thư mục tạm, cache và JUnit riêng. Không cài lại thư viện hay tải model.
+- SHA-256 của `models/yolov8n.pt` là `f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36`. SHA-256 của `.cache/samples/bus.jpg` là `c02019c4979c191eb739ddd944445ef408dad5679acab6fd520ef9d434bfbc63`. Các tệp vẫn nằm ngoài Git.
+- [Kết quả kiểm thử](test-results.md) và [benchmark](benchmark-results.md) ghi riêng số liệu mới với dữ liệu cũ bên dưới.
 
 ## CP00 — Khảo sát ban đầu (trước khôi phục)
 
