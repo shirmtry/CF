@@ -202,6 +202,23 @@ CREATE INDEX IF NOT EXISTS idx_evidence_store_time ON evidence(store_id, timesta
 CREATE INDEX IF NOT EXISTS idx_findings_store ON audit_findings(store_id, detected_at);
 CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_pos_store_time ON pos_transactions(store_id, timestamp);
+
+CREATE TABLE IF NOT EXISTS pipeline_jobs (
+    job_id TEXT PRIMARY KEY,
+    store_id TEXT NOT NULL,
+    camera_id TEXT NOT NULL,
+    video_path TEXT NOT NULL,
+    status TEXT NOT NULL,
+    options_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT,
+    run_id TEXT,
+    result_json TEXT,
+    error TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_status ON pipeline_jobs(status, created_at);
 """
 
 
@@ -236,7 +253,7 @@ class Database:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA_SQL)
             conn.execute(
-                "INSERT INTO schema_meta(key, value) VALUES('schema_version', '1') "
+                "INSERT INTO schema_meta(key, value) VALUES('schema_version', '2') "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
             )
 
@@ -1041,6 +1058,197 @@ class Database:
             cur = conn.execute("DELETE FROM alerts WHERE alert_id=?", (alert_id,))
             return cur.rowcount > 0
 
+    # ------------------------------------------------------------------ pipeline jobs
+    JOB_STATUSES = ("queued", "running", "completed", "failed")
+    _JOB_PUBLIC_KEYS = (
+        "job_id",
+        "store_id",
+        "camera_id",
+        "video_path",
+        "status",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "run_id",
+        "result",
+        "error",
+    )
+
+    @staticmethod
+    def _job_row(row: sqlite3.Row) -> dict[str, Any]:
+        data = dict(row)
+        data["options"] = json.loads(data.pop("options_json") or "{}")
+        raw_result = data.pop("result_json", None)
+        data["result"] = json.loads(raw_result) if raw_result else None
+        return data
+
+    def insert_job(self, job: dict[str, Any], options: dict[str, Any] | None = None) -> None:
+        """Persist a new queued job record."""
+        status = str(job.get("status") or "queued")
+        with self.connection() as conn:
+            conn.execute(
+                "INSERT INTO pipeline_jobs(job_id, store_id, camera_id, video_path, status, options_json, "
+                "created_at, started_at, finished_at, run_id, result_json, error) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    job["job_id"],
+                    job["store_id"],
+                    job["camera_id"],
+                    job["video_path"],
+                    status,
+                    _dumps(options if options is not None else job.get("options") or {}),
+                    job["created_at"],
+                    job.get("started_at"),
+                    job.get("finished_at"),
+                    job.get("run_id"),
+                    _dumps(job["result"]) if job.get("result") is not None else None,
+                    job.get("error"),
+                ),
+            )
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM pipeline_jobs WHERE job_id=?", (job_id,)).fetchone()
+            return self._job_row(row) if row else None
+
+    def list_jobs(self, limit: int = 200, status: str | None = None) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 2000))
+        with self.connection() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM pipeline_jobs WHERE status=? "
+                    "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM pipeline_jobs ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            return [self._job_row(r) for r in rows]
+
+    def queued_jobs(self) -> list[dict[str, Any]]:
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM pipeline_jobs WHERE status='queued' ORDER BY created_at ASC, rowid ASC"
+            ).fetchall()
+            return [self._job_row(r) for r in rows]
+
+    def transition_job(
+        self,
+        job_id: str,
+        from_status: str,
+        to_status: str,
+        *,
+        started_at: str | None = None,
+    ) -> bool:
+        """Atomically move a job between states; returns False if another worker won."""
+        with self.connection() as conn:
+            cur = conn.execute(
+                "UPDATE pipeline_jobs SET status=?, started_at=COALESCE(?, started_at) "
+                "WHERE job_id=? AND status=?",
+                (to_status, started_at, job_id, from_status),
+            )
+            return cur.rowcount > 0
+
+    def finish_job(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        finished_at: str,
+        run_id: str | None = None,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+    ) -> bool:
+        """Persist terminal job state; only a currently running job can be finished."""
+        if status not in ("completed", "failed"):
+            raise ValueError("finish_job status must be 'completed' or 'failed'")
+        with self.connection() as conn:
+            cur = conn.execute(
+                "UPDATE pipeline_jobs SET status=?, finished_at=?, "
+                "run_id=COALESCE(?, run_id), result_json=?, error=? "
+                "WHERE job_id=? AND status='running'",
+                (
+                    status,
+                    finished_at,
+                    run_id,
+                    _dumps(result) if result is not None else None,
+                    error,
+                    job_id,
+                ),
+            )
+            return cur.rowcount > 0
+
+    def fail_running_jobs(self, error: str, finished_at: str) -> list[str]:
+        """Mark jobs left in 'running' as failed (crash/restart recovery). Never re-runs them."""
+        with self.connection() as conn:
+            rows = conn.execute("SELECT job_id FROM pipeline_jobs WHERE status='running'").fetchall()
+            job_ids = [row["job_id"] for row in rows]
+            if job_ids:
+                conn.execute(
+                    "UPDATE pipeline_jobs SET status='failed', finished_at=?, "
+                    "error=CASE WHEN error IS NULL OR error='' THEN ? ELSE error || '; ' || ? END "
+                    "WHERE status='running'",
+                    (finished_at, error, error),
+                )
+            return job_ids
+
+    def job_counts(self) -> dict[str, int]:
+        counts = {status: 0 for status in self.JOB_STATUSES}
+        with self.connection() as conn:
+            rows = conn.execute("SELECT status, COUNT(*) AS c FROM pipeline_jobs GROUP BY status").fetchall()
+        for row in rows:
+            if row["status"] in counts:
+                counts[row["status"]] = int(row["c"])
+            else:
+                counts[row["status"]] = int(row["c"])
+        return counts
+
+    def prune_jobs(self, max_history: int) -> int:
+        """Delete oldest finished jobs so at most max_history rows remain."""
+        keep = int(max_history)
+        if keep <= 0:
+            return 0
+        with self.connection() as conn:
+            total = int(conn.execute("SELECT COUNT(*) AS c FROM pipeline_jobs").fetchone()["c"])
+            excess = total - keep
+            if excess <= 0:
+                return 0
+            rows = conn.execute(
+                "SELECT job_id FROM pipeline_jobs WHERE status IN ('completed','failed') "
+                "ORDER BY created_at ASC, rowid ASC LIMIT ?",
+                (excess,),
+            ).fetchall()
+            ids = [row["job_id"] for row in rows]
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                conn.execute(f"DELETE FROM pipeline_jobs WHERE job_id IN ({placeholders})", ids)
+            return len(ids)
+
+    def fail_interrupted_runs(self, error: str, finished_at: str) -> int:
+        """Mark pipeline runs left in 'running' by a crashed process as failed (with error)."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT run_id, errors_json FROM pipeline_runs WHERE status='running'"
+            ).fetchall()
+            changed = 0
+            for row in rows:
+                try:
+                    errors = json.loads(row["errors_json"] or "[]")
+                except ValueError:
+                    errors = []
+                if not isinstance(errors, list):
+                    errors = [str(errors)]
+                errors.append(error)
+                conn.execute(
+                    "UPDATE pipeline_runs SET status='failed', finished_at=?, errors_json=? "
+                    "WHERE run_id=? AND status='running'",
+                    (finished_at, _dumps(errors), row["run_id"]),
+                )
+                changed += 1
+            return changed
+
     # ------------------------------------------------------------------ backup/restore
     def integrity_check(self) -> bool:
         try:
@@ -1151,6 +1359,7 @@ class Database:
             "pos_transactions",
             "audit_findings",
             "alerts",
+            "pipeline_jobs",
         )
         with self.connection() as conn:
             result = {}

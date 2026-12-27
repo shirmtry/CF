@@ -16,7 +16,9 @@
 | POS | `pos/parser.py`, `pos/audit.py`, `pos/service.py` | CSV parsing/grouping; audit rules; video correlation; reconciliation and alert dispatch |
 | Evidence | `evidence/manager.py` | JPEG crop/full snapshots, SHA-256, metadata, safe paths, retention cleanup |
 | Alerts | `alerts/notifier.py` | Telegram and HMAC-signed webhook notifiers, dispatcher, bounded retry handling |
-| Pipeline | `pipeline/shared.py`, `pipeline/jobs.py` | Shared frame pipeline with persistence and failure handling; background job manager |
+| Pipeline | `pipeline/shared.py`, `pipeline/jobs.py` | Shared frame pipeline with persistence and failure handling; SQLite-backed background job manager with restart recovery and bounded concurrency/queue |
+| Status / Readiness | `statuses.py`, `readiness.py`, `cameras.py` | Canonical status vocabulary (`DEMO/SIMULATION/LIVE/NOT_CONFIGURED/NOT_VERIFIABLE/ERROR`), environment-specific configuration validation, camera URI validation/redaction and explicit probe |
+| Logging | `logging_setup.py` | Rotating file handler under `logs/` with credential sanitization filter |
 | API | `api/app.py`, `api/schemas.py` | FastAPI endpoints, API key, Telegram webhook, dashboard hosting |
 | Dashboard | `dashboard/index.html`, `app.js`, `styles.css` | Vanilla JS dashboard + zone editor canvas |
 | Demo/CLI | `demo.py`, `cli.py`, `benchmarks/benchmark.py` | Explicit synthetic demo, CLI commands, performance benchmark |
@@ -149,10 +151,10 @@ Telegram and webhook notifiers never put tokens/URLs/secrets in error strings; t
 
 ## 9. API, jobs, dashboard
 
-- `create_app(settings, db, pipeline_factory, job_manager)` supports dependency injection for tests.
-- Optional API key (`STORE_ASSISTANT_API_KEY`) enforced on `/api/*`; `/health`, `/`, `/assets/*`, `/webhooks/telegram` remain reachable (webhook uses its own secret header).
-- `POST /api/pipeline/run`: validates video path (same drive as data dir, inside data dir or same drive, supported extension), runs synchronously with `wait=true` or submits to `PipelineJobManager` (daemon thread, in-memory status/result).
-- Dashboard is static; it loads all panels via fetch, renders evidence images via authenticated blob fetch, and provides a canvas zone editor with normalized coordinates.
+- `create_app(settings, db, pipeline_factory, job_manager, bind_host, bind_port)` supports dependency injection for tests. Startup runs configuration validation for the selected environment (`STORE_ASSISTANT_ENV` = `demo|development|production`); production and non-loopback binds refuse to start with configuration errors.
+- Optional API key (`STORE_ASSISTANT_API_KEY`) enforced on `/api/*`; `/health`, `/`, `/assets/*`, `/webhooks/*` remain reachable (webhooks use their own signature/secret headers). Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) and max request size limits are applied to every response/request.
+- `POST /api/pipeline/run`: validates video path (must resolve inside the project data directory, supported extension), runs synchronously with `wait=true` or submits to `PipelineJobManager` (persistent SQLite job state, bounded concurrency/pending queue, restart recovery).
+- Dashboard is static; it loads all panels via fetch, renders a readiness panel with component statuses, environment/mode badges, run/evidence provenance badges (`SIMULATION`/`LIVE`/`RECORDED`), and a canvas zone editor with normalized coordinates.
 - Telegram webhook validates `X-Telegram-Bot-Api-Secret-Token` when configured, handles `/status`, `/summary`, `/alerts`, `/ack`, `/zones`, `/help`, and replies through Telegram when a bot token is configured.
 
 ## 10. Demo and benchmark modes
@@ -166,4 +168,4 @@ Telegram and webhook notifiers never put tokens/URLs/secrets in error strings; t
 - **Event-centric analytics** makes the DB the source of truth and allows re-auditing/reporting from history.
 - **Normalized zone polygons** decouple zones from video resolution; checks run per frame on bbox center.
 - **Detector interface + injected factories** allow deterministic tests and real YOLO without changing pipeline code.
-- **In-memory job manager** is simple and safe for a single-process MVP; durable job queues are a future extension.
+- **SQLite-backed job manager** persists status/timestamps/errors/results, atomically transitions `queued -> running`, bounds concurrency/pending work, and on restart marks interrupted `running` jobs failed instead of replaying them (avoids duplicate runs); queued jobs resume once.

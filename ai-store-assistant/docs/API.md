@@ -18,9 +18,13 @@ Error responses use FastAPI format: `{"detail": "message"}` with status `400`, `
 
 ## System
 
+### `GET /api/readiness`
+
+(API key protected.) Runs configuration validation for the current environment and returns `environment`, `mode` (`DEMO` / `DEVELOPMENT` / `LIVE`), `valid`, `errors[]`, `warnings[]`, `components{name: {status, kind, detail, ...}}` and `statuses{name: status}`. Component status values: `LIVE`, `NOT_CONFIGURED`, `NOT_VERIFIABLE`, `ERROR`. No credential values or raw camera URIs are returned.
+
 ### `GET /health`
 
-Returns status, version, DB ping, table counts, YOLO availability and public settings (secrets redacted).
+Returns status, version, time, environment, mode, component status summary, `config_valid`, DB ping, table counts, YOLO availability and public settings (secrets redacted). `/health`, `/`, `/assets/*`, `/docs` and webhooks are not protected by the API key.
 
 ```json
 {
@@ -161,10 +165,17 @@ Body:
 
 ### Background jobs
 
-- `GET /api/pipeline/jobs` — list in-memory jobs
-- `GET /api/pipeline/jobs/{job_id}` — status `queued/running/completed/failed`, `run_id`, `result`, `error`
+- `GET /api/pipeline/jobs` — list persisted jobs (newest first)
+- `GET /api/pipeline/jobs/{job_id}` — status `queued/running/completed/failed`, timestamps, `run_id`, `result`, `error`
 
-Job state is in-memory and resets when the server restarts.
+Job state is persisted in SQLite table `pipeline_jobs` (options, timestamps, error, result JSON). Across a server restart:
+
+- jobs left `running` are marked `failed` with an interruption error and are **not** re-run automatically (prevents duplicate work);
+- pipeline runs left `running` are also marked `failed` with an interruption error;
+- jobs still `queued` are resumed exactly once (atomic `queued -> running` transition);
+- completed/failed jobs and their results remain queryable.
+
+Submitting when the bounded pending queue is full returns `503` with `Retry-After: 2`. Concurrency/pending limits: `STORE_ASSISTANT_JOB_MAX_CONCURRENT` (default 1), `STORE_ASSISTANT_JOB_MAX_PENDING` (default 16), `STORE_ASSISTANT_JOB_MAX_HISTORY` (default 200).
 
 ### `POST /api/demo/run`
 

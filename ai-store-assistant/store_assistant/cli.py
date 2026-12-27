@@ -244,6 +244,17 @@ def cmd_cleanup_evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jobs(args: argparse.Namespace) -> int:
+    _, db = _prepare(args)
+    rows = db.list_jobs(limit=args.limit, status=args.status)
+    jobs = [{key: row.get(key) for key in (
+        "job_id", "store_id", "camera_id", "video_path", "status",
+        "created_at", "started_at", "finished_at", "run_id", "result", "error",
+    )} for row in rows]
+    _print_json({"jobs": jobs, "count": len(jobs), "counts": db.job_counts()})
+    return 0
+
+
 def cmd_benchmark(args: argparse.Namespace) -> int:
     from store_assistant.benchmarks.benchmark import run_benchmark
 
@@ -330,6 +341,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("cleanup-evidence", help="Delete evidence older than the retention period.")
     p.add_argument("--retention-days", type=int, default=None)
     p.set_defaults(func=cmd_cleanup_evidence)
+
+    p = sub.add_parser("jobs", help="List persisted background pipeline jobs.")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--status", default=None, choices=["queued", "running", "completed", "failed"])
+    p.set_defaults(func=cmd_jobs)
 
     p = sub.add_parser("benchmark", help="Run performance benchmark on synthetic frames.")
     p.add_argument("--frames", type=int, default=60)

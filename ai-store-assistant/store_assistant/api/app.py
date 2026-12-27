@@ -25,7 +25,7 @@ from store_assistant.detection.yolo import UltralyticsYoloDetector
 from store_assistant.domain import Zone, iso, new_id, parse_datetime, utcnow
 from store_assistant.evidence.manager import EvidenceError, EvidenceManager
 from store_assistant.logging_setup import get_logger, sanitize_text
-from store_assistant.pipeline.jobs import PipelineJobManager
+from store_assistant.pipeline.jobs import JobQueueFullError, PipelineJobManager
 from store_assistant.pipeline.shared import SharedPipeline
 from store_assistant.pos.service import PosService
 from store_assistant.readiness import readiness_summary, validate_configuration
@@ -588,9 +588,16 @@ def pipeline_run(request: Request, payload: dict[str, Any]) -> JSONResponse:
         pipeline = request.app.state.pipeline_factory()
         result = pipeline.run_video(video_path, store_id, camera_id, **options)
         return JSONResponse(status_code=200, content={"job": None, "result": result.to_dict()})
-    job = request.app.state.jobs.submit(
-        video_path=str(video_path), store_id=store_id, camera_id=camera_id, options=options
-    )
+    try:
+        job = request.app.state.jobs.submit(
+            video_path=str(video_path), store_id=store_id, camera_id=camera_id, options=options
+        )
+    except JobQueueFullError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+            headers={"Retry-After": "2"},
+        ) from exc
     return JSONResponse(status_code=202, content={"job": job})
 
 
@@ -827,7 +834,13 @@ def create_app(
     app.state.settings = settings
     app.state.db = db
     app.state.pipeline_factory = factory
-    app.state.jobs = job_manager or PipelineJobManager(factory)
+    app.state.jobs = job_manager or PipelineJobManager(
+        factory,
+        db=db,
+        max_jobs=settings.job_max_history,
+        max_concurrent=settings.job_max_concurrent,
+        max_pending=settings.job_max_pending,
+    )
     app.state.max_upload_bytes = int(max_upload_bytes)
     app.state.bind_host = bind_host
     app.state.bind_port = bind_port

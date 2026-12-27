@@ -129,6 +129,7 @@ def test_readiness_reports_all_component_states(settings, db):
     assert comps["alert_webhook"]["status"] == STATUS_NOT_CONFIGURED
     assert comps["pos_import"]["status"] == STATUS_LIVE
     assert comps["pos_webhook"]["status"] == STATUS_NOT_CONFIGURED
+    assert comps["jobs"]["status"] == STATUS_LIVE
     assert comps["logging"]["status"] == STATUS_LIVE
     assert report["valid"] is True
     codes = {w["code"] for w in report["warnings"]}
