@@ -2,6 +2,8 @@
 
 ## CP09-G · Kiểm tra Windows ngày 27/12/2026
 
+**188 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trên `ea964ce` trong 198,92 giây. JUnit ghi 198,795 giây, 188 tên duy nhất trong 24 tệp, 136 bài nền và 52 bài CP09. Bộ test gồm kiểm tra lệnh `status` chỉ đọc đúng phiên bản và từ chối mã khác bản cục bộ. Đã chạy `status` thật với phiên bản 1. Bằng chứng trong `.cache/cp09/check-g-ba39c78a1a/`, `regression.xml` SHA-256 `4bd2f5ef942842b41a99c0fe0cbbbe9deb2f82d0b548340207840cebe3863d04`, `regression.txt` SHA-256 `9e37beecae0adff65ea075cd43bb8fafb8ade109809dfae3d28a2636728b504e`.
+
 **187 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** ở `9a38898`. Pytest mất 205,59 giây. JUnit ghi 205,477 giây và 187 tên bài duy nhất thuộc 24 tệp, gồm 136 bài nền và 51 bài CP09. Đã chạy Windows E2E và YOLO thật. Thư mục `.cache/cp09/check-g-056ece5ce5/` có `regression.xml` SHA-256 `ea6312e0c104b07acc387aa9cbd15a4dce41769168862cca8b39ffbb38d42e83` và `regression.txt` SHA-256 `c45b32115a7416b78f04029dafc33de8a6fd04af977b5ae5443035b96b33b76c`.
 
 - `cdd229e` đạt 49/49 bài CP09 trong 9,36 giây tại `.cache/cp09/check-g-41d727fefd/`. Kiểm tra tài khoản thật và quota là các lệnh riêng ngoài pytest.

@@ -35,6 +35,8 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP09-J | Báo cáo trước khi tiếp tục | `67a417c` | PUSHED | Khớp HEAD, origin/main và GitHub |
 | CP09-G | Đọc đúng tệp, xác thực trong tiến trình, kiểm tra quota và chạy phép tính CUDA trước cài đặt | `cdd229e` | PUSHED | VERIFIED |
 | CP09-G Windows | Thử nghiệm CPU và DirectML trong SharedPipeline trên cùng 12 frame | `9a38898` | PUSHED | VERIFIED |
+| CP09-G báo cáo | Biên nhận job và 187 test | `da8931b` | PUSHED | VERIFIED |
+| CP09-G theo dõi | Kiểm tra riêng phiên bản, mã script và bằng chứng GPU. Toàn bộ 188 test đạt | `ea964ce` | PUSHED | VERIFIED |
 
 ## Tiếp tục CP09-G ngày 27/12/2026
 

@@ -14,14 +14,14 @@ Tiếp tục từ `67a417c7f34b77661a430926943149e3b0c25dd2`. PowerShell xác nh
 | Quyền tài khoản | PASS. Đọc được notebook cá nhân và tạo được một job riêng tư |
 | Quota GPU | PASS trước khi gửi. 108.000 giây, đã dùng 0, đặt trước 0 |
 | GPU Kaggle | Đã yêu cầu T4. Model GPU thực tế, VRAM, PyTorch và CUDA cần bằng chứng từ worker |
-| Runtime | `QUEUED` lúc 16:00 UTC. Chưa xác nhận cấp máy |
+| Runtime | `QUEUED` lúc 16:14 UTC, sau hơn 20 phút. Chưa có máy, quota đã dùng 0 giây, đặt trước 0 giây |
 | Training | Job `cp09-5e059256317d` phiên bản 1, giới hạn 7.200 giây. Chưa có log epoch hoặc checkpoint |
 | Kaggle GPU inference | `NOT_VERIFIABLE` cho cả hai model. Chưa có so sánh CPU trước và sau fine-tune |
 | Windows GPU | PASS với graph ONNX baseline 384×640 trên Intel UHD qua DirectML và [pipeline thử nghiệm](windows-pipeline-g.json). PyTorch Windows dùng CPU |
 | Windows CPU | Đã đo baseline và hai bản xuất ONNX. Cả ba chạy qua pipeline, xem bên dưới |
 | Regression trước CP09-E | 163/163 PASS trong 208,75 giây. 136 test trước CP09, 27 test CP09. Đã đối chiếu log và JUnit `.cache/cp09/check-5f0bf7ee2e59462ab84f2d7fed0ff8e7/regression.*`. Không có lỗi hay bỏ qua |
 | Regression CP09-H/I | [180/180 PASS](../test-results.md) trong 208,85 giây, 0 lỗi, 0 bỏ qua. 136 test nền và 44 test CP09. Giữ nguyên trọng số và logic ứng dụng |
-| Regression CP09-G | [187/187 PASS](../test-results.md) trong 205,59 giây. Không có lỗi hoặc bỏ qua |
+| Regression CP09-G | [188/188 PASS](../test-results.md) trong 198,92 giây ở `ea964ce`. Không có lỗi hoặc bỏ qua |
 | Git | Khôi phục hai README tại `0ad9a3b`, xác thực `73b7157`, audit `488df3e`, đánh giá baseline `1c0d436`. Xác thực CP09-G `cdd229e`, pipeline DirectML `9a38898`. Mỗi lần push đã đối chiếu SHA trên GitHub. [Lịch sử](../progress.md) |
 
 ### CP09-G · Xác minh job và tích hợp Windows
