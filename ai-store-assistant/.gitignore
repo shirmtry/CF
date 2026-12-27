@@ -29,3 +29,5 @@ htmlcov/
 *.png
 *.key
 *.pem
+*.pid
+*.bak

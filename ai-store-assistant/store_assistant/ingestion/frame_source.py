@@ -70,6 +70,9 @@ class OpenCVFrameSource(FrameSource):
         reconnect_attempts: int = 3,
         reconnect_base_delay: float = 0.25,
         reconnect_max_delay: float = 2.0,
+        open_timeout_seconds: float | None = None,
+        read_timeout_seconds: float | None = None,
+        max_consecutive_failures: int = 3,
         sleep: Callable[[float], Any] = time.sleep,
     ) -> None:
         self.source = source
@@ -79,6 +82,14 @@ class OpenCVFrameSource(FrameSource):
         self._max_frames = max_frames
         self._is_live = is_live_source(source)
         self._reconnect_attempts = max(0, int(reconnect_attempts))
+        self._open_timeout_seconds = (
+            float(open_timeout_seconds) if open_timeout_seconds is not None else None
+        )
+        self._read_timeout_seconds = (
+            float(read_timeout_seconds) if read_timeout_seconds is not None else None
+        )
+        self._max_consecutive_failures = max(1, int(max_consecutive_failures))
+        self._consecutive_failures = 0
         self._retry_policy = RetryPolicy(
             max_retries=self._reconnect_attempts,
             base_delay=reconnect_base_delay,
@@ -108,10 +119,25 @@ class OpenCVFrameSource(FrameSource):
             path = Path(self.source)
             if not path.exists():
                 raise FrameSourceError(f"Video file not found: {self.source}")
-        capture = cv2.VideoCapture(self.source)
+        capture: cv2.VideoCapture | None = None
+        if self._is_live and isinstance(self.source, str):
+            params: list[int] = []
+            if self._open_timeout_seconds and hasattr(cv2, "CAP_PROP_OPEN_TIMEOUT_MSEC"):
+                params.extend([int(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC), int(self._open_timeout_seconds * 1000)])
+            if self._read_timeout_seconds and hasattr(cv2, "CAP_PROP_READ_TIMEOUT_MSEC"):
+                params.extend([int(cv2.CAP_PROP_READ_TIMEOUT_MSEC), int(self._read_timeout_seconds * 1000)])
+            if params:
+                try:
+                    capture = cv2.VideoCapture(self.source, cv2.CAP_FFMPEG, params)
+                except (TypeError, cv2.error):
+                    capture = None
+            if capture is None:
+                capture = cv2.VideoCapture(self.source)
+        else:
+            capture = cv2.VideoCapture(self.source)
         if not capture.isOpened():
             capture.release()
-            raise FrameSourceError(f"Cannot open video source: {self.source_name}")
+            raise FrameSourceError(f"Cannot open video source: {self._safe_name()}")
         fps = capture.get(cv2.CAP_PROP_FPS)
         if self._fps_override:
             self._fps = float(self._fps_override)
@@ -120,6 +146,14 @@ class OpenCVFrameSource(FrameSource):
         else:
             self._fps = 25.0
         return capture
+
+    def _safe_name(self) -> str:
+        try:
+            from store_assistant.cameras import redact_uri
+
+            return redact_uri(self.source_name)
+        except Exception:  # pragma: no cover - defensive
+            return "live-source"
 
     def open(self) -> None:
         attempts = 0
@@ -164,7 +198,15 @@ class OpenCVFrameSource(FrameSource):
             if self._is_live and self._reconnect():
                 ok, frame = self._capture.read() if self._capture is not None else (False, None)
             if not ok or frame is None:
+                if self._is_live:
+                    self._consecutive_failures += 1
+                    if self._consecutive_failures >= self._max_consecutive_failures:
+                        raise FrameSourceError(
+                            f"Live source lost after {self._consecutive_failures} consecutive failures: "
+                            f"{self._safe_name()}"
+                        )
                 return None
+        self._consecutive_failures = 0
         frame_index = self._frame_index
         self._frame_index += 1
         if self._is_live:

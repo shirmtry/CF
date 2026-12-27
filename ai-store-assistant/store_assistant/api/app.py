@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import hmac
+import logging
+import re
+import sqlite3
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -15,20 +18,49 @@ from fastapi.staticfiles import StaticFiles
 from store_assistant import __version__
 from store_assistant.alerts.notifier import AlertDispatcher, TelegramNotifier
 from store_assistant.analytics.service import AnalyticsService
+from store_assistant.cameras import camera_items, probe_camera, redact_uri, validate_camera_uri
 from store_assistant.config import Settings
 from store_assistant.demo import run_demo
 from store_assistant.detection.yolo import UltralyticsYoloDetector
 from store_assistant.domain import Zone, iso, new_id, parse_datetime, utcnow
 from store_assistant.evidence.manager import EvidenceError, EvidenceManager
+from store_assistant.logging_setup import get_logger, sanitize_text
 from store_assistant.pipeline.jobs import PipelineJobManager
 from store_assistant.pipeline.shared import SharedPipeline
 from store_assistant.pos.service import PosService
+from store_assistant.readiness import readiness_summary, validate_configuration
 from store_assistant.resilience import policy_from_settings
+from store_assistant.statuses import STATUS_DEMO, STATUS_ERROR, STATUS_LIVE
 from store_assistant.storage.database import Database
 from store_assistant.zones.geometry import validate_polygon, validate_zone_type
 
 DASHBOARD_DIR = Path(__file__).resolve().parent.parent / "dashboard"
 VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
+ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
+logger = get_logger("api")
+
+
+class ConfigurationError(RuntimeError):
+    """Raised when production configuration validation fails at startup."""
+
+
+def _validate_identifier(value: Any, field: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        raise HTTPException(status_code=422, detail=f"{field} is required")
+    if not ID_PATTERN.match(text):
+        raise HTTPException(
+            status_code=422,
+            detail=f"{field} must be 1-64 chars of letters, digits, '.', '_' or '-'",
+        )
+    return text
+
+
+def _public_camera(camera: dict[str, Any]) -> dict[str, Any]:
+    item = dict(camera)
+    item["source_uri"] = redact_uri(camera.get("source_uri") or "")
+    return item
 
 api_router = APIRouter(prefix="/api")
 webhook_router = APIRouter(prefix="/webhooks")
@@ -79,16 +111,13 @@ def _resolve_video_path(settings: Settings, raw: str) -> Path:
     data_root = settings.data_dir.resolve()
     try:
         resolved.relative_to(data_root)
-        inside_data = True
-    except ValueError:
-        inside_data = False
-    if not inside_data and resolved.drive.upper() != data_root.drive.upper():
+    except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail="video_path must be inside the project data directory or on the same drive as the workspace",
-        )
+            detail="video_path must resolve inside the project data directory",
+        ) from exc
     if not resolved.exists() or not resolved.is_file():
-        raise HTTPException(status_code=404, detail=f"Video file not found: {resolved}")
+        raise HTTPException(status_code=404, detail="Video file not found")
     if resolved.suffix.lower() not in VIDEO_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"Unsupported video extension: {resolved.suffix}")
     return resolved
@@ -104,9 +133,7 @@ def list_stores(request: Request) -> dict[str, Any]:
 @api_router.post("/stores", dependencies=[Depends(require_api_key)], status_code=201)
 def create_store(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
     _, db = _state(request)
-    store_id = str(payload.get("store_id") or "").strip()
-    if not store_id:
-        raise HTTPException(status_code=422, detail="store_id is required")
+    store_id = _validate_identifier(payload.get("store_id"), "store_id")
     store = db.upsert_store(
         store_id,
         name=payload.get("name"),
@@ -119,24 +146,64 @@ def create_store(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
 @api_router.get("/cameras", dependencies=[Depends(require_api_key)])
 def list_cameras(request: Request, store_id: str | None = None) -> dict[str, Any]:
     _, db = _state(request)
-    return {"cameras": db.list_cameras(store_id=store_id)}
+    return {"cameras": [_public_camera(cam) for cam in db.list_cameras(store_id=store_id)]}
 
 
 @api_router.post("/cameras", dependencies=[Depends(require_api_key)], status_code=201)
 def create_camera(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
     _, db = _state(request)
-    camera_id = str(payload.get("camera_id") or "").strip()
-    store_id = str(payload.get("store_id") or "").strip()
-    if not camera_id or not store_id:
-        raise HTTPException(status_code=422, detail="camera_id and store_id are required")
+    camera_id = _validate_identifier(payload.get("camera_id"), "camera_id")
+    store_id = _validate_identifier(payload.get("store_id"), "store_id")
+    source_uri = str(payload.get("source_uri") or "").strip()
+    if source_uri:
+        valid, reason = validate_camera_uri(source_uri)
+        if not valid:
+            raise HTTPException(status_code=422, detail=f"Invalid source_uri: {reason}")
     camera = db.upsert_camera(
         camera_id,
         store_id,
         name=payload.get("name"),
-        source_uri=str(payload.get("source_uri") or ""),
+        source_uri=source_uri,
         location=str(payload.get("location") or ""),
     )
-    return {"camera": camera}
+    return {"camera": _public_camera(camera)}
+
+
+@api_router.get("/cameras/{camera_id}/status", dependencies=[Depends(require_api_key)])
+def camera_status(request: Request, camera_id: str) -> dict[str, Any]:
+    settings, db = _state(request)
+    camera = db.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    items = camera_items(db, settings, probe=False, allow_live=False)
+    item = next((i for i in items if i.get("camera_id") == camera_id), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    return {"camera": item}
+
+
+@api_router.post("/cameras/{camera_id}/probe", dependencies=[Depends(require_api_key)])
+def camera_probe(request: Request, camera_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Probe a camera only when the caller explicitly sets allow_live=true."""
+    settings, db = _state(request)
+    camera = db.get_camera(camera_id)
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    payload = payload or {}
+    allow_live = bool(payload.get("allow_live", False))
+    timeout = payload.get("timeout_seconds", settings.camera_open_timeout_seconds)
+    try:
+        timeout = float(timeout)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="timeout_seconds must be a number") from exc
+    if not (0.5 <= timeout <= 30.0):
+        raise HTTPException(status_code=422, detail="timeout_seconds must be in [0.5, 30]")
+    result = probe_camera(
+        camera.get("source_uri") or "",
+        timeout_seconds=timeout,
+        allow_live=allow_live,
+    )
+    return {"camera_id": camera_id, "store_id": camera.get("store_id"), **result}
 
 
 # ------------------------------------------------------------------------- zones
@@ -158,16 +225,24 @@ def create_zone(request: Request, payload: dict[str, Any]) -> dict[str, Any]:
     name = str(payload.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=422, detail="name is required")
-    store_id = str(payload.get("store_id") or "store-1").strip()
-    camera_id = str(payload.get("camera_id") or "cam-1").strip()
+    store_id = _validate_identifier(payload.get("store_id") or "store-1", "store_id")
+    camera_id = _validate_identifier(payload.get("camera_id") or "cam-1", "camera_id")
+    color = str(payload.get("color") or "#2563eb")
+    if not COLOR_PATTERN.match(color):
+        raise HTTPException(status_code=422, detail="color must be a #RRGGBB hex value")
+    requested_zone_id = payload.get("zone_id")
+    if requested_zone_id is not None:
+        zone_id = _validate_identifier(requested_zone_id, "zone_id")
+    else:
+        zone_id = new_id("zone")
     zone = Zone(
-        zone_id=str(payload.get("zone_id") or new_id("zone")),
+        zone_id=zone_id,
         store_id=store_id,
         camera_id=camera_id,
         name=name,
         zone_type=zone_type,
         polygon=polygon,
-        color=str(payload.get("color") or "#2563eb"),
+        color=color,
     )
     saved = db.upsert_zone(zone)
     return {"zone": saved.to_dict()}
@@ -192,7 +267,10 @@ def update_zone(request: Request, zone_id: str, payload: dict[str, Any]) -> dict
             raise HTTPException(status_code=422, detail="name must not be empty")
         existing.name = name
     if "color" in payload and payload["color"] is not None:
-        existing.color = str(payload["color"])
+        color = str(payload["color"])
+        if not COLOR_PATTERN.match(color):
+            raise HTTPException(status_code=422, detail="color must be a #RRGGBB hex value")
+        existing.color = color
     saved = db.upsert_zone(existing)
     return {"zone": saved.to_dict()}
 
@@ -431,8 +509,9 @@ def get_evidence_image(request: Request, evidence_id: str) -> Response:
         content=data,
         media_type="image/jpeg",
         headers={
-            "Cache-Control": "private, max-age=60",
+            "Cache-Control": "private, no-store",
             "Content-Disposition": f'inline; filename="{record.evidence_id}.jpg"',
+            "X-Content-Type-Options": "nosniff",
         },
     )
 
@@ -532,6 +611,11 @@ def get_job(request: Request, job_id: str) -> dict[str, Any]:
 @api_router.post("/demo/run", dependencies=[Depends(require_api_key)])
 def demo_run(request: Request, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     settings, db = _state(request)
+    if not settings.demo_allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Synthetic demo is disabled in production; use real camera/video inputs",
+        )
     payload = payload or {}
     store_id = str(payload.get("store_id") or settings.default_store_id).strip()
     camera_id = str(payload.get("camera_id") or settings.default_camera_id).strip()
@@ -556,6 +640,19 @@ def demo_run(request: Request, payload: dict[str, Any] | None = None) -> dict[st
     )
 
 
+@api_router.get("/readiness", dependencies=[Depends(require_api_key)])
+def readiness(request: Request) -> dict[str, Any]:
+    settings, db = _state(request)
+    report = validate_configuration(
+        settings,
+        db=db,
+        host=request.app.state.bind_host,
+        port=request.app.state.bind_port,
+    )
+    report["statuses"] = readiness_summary(report)
+    return report
+
+
 @api_router.get("/", dependencies=[Depends(require_api_key)])
 def api_index() -> dict[str, Any]:
     return {
@@ -563,6 +660,7 @@ def api_index() -> dict[str, Any]:
         "version": __version__,
         "docs": "/docs",
         "health": "/health",
+        "readiness": "/api/readiness",
         "dashboard": "/",
     }
 
@@ -679,6 +777,11 @@ async def telegram_webhook(request: Request) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- app
+def _format_config_errors(report: dict[str, Any]) -> str:
+    lines = [f"{e['component']}.{e['code']}: {e['message']}" for e in report.get("errors", [])]
+    return "; ".join(lines) or "configuration validation failed"
+
+
 def create_app(
     settings: Settings | None = None,
     db: Database | None = None,
@@ -686,12 +789,32 @@ def create_app(
     pipeline_factory: Callable[[], SharedPipeline] | None = None,
     job_manager: PipelineJobManager | None = None,
     max_upload_bytes: int = 10 * 1024 * 1024,
+    bind_host: str = "127.0.0.1",
+    bind_port: int | None = None,
+    validate_production: bool = True,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
-    settings.ensure_dirs()
+    loopback_bind = str(bind_host or "").strip().lower() in {"127.0.0.1", "localhost", "::1", "testserver"}
+    strict_startup = settings.is_production or not loopback_bind
+    precheck = validate_configuration(
+        settings,
+        db=None,
+        host=bind_host,
+        port=bind_port,
+        include_storage=True,
+    )
+    if validate_production and strict_startup and not precheck["valid"]:
+        raise ConfigurationError(f"Invalid startup configuration: {_format_config_errors(precheck)}")
+    try:
+        settings.ensure_dirs()
+    except ValueError as exc:
+        raise ConfigurationError(str(exc)) from exc
     if db is None:
         db = Database(settings.db_path)
         db.init_schema()
+    report = validate_configuration(settings, db=db, host=bind_host, port=bind_port)
+    if validate_production and strict_startup and not report["valid"]:
+        raise ConfigurationError(f"Invalid startup configuration: {_format_config_errors(report)}")
     factory = pipeline_factory or _default_pipeline_factory(settings, db)
     app = FastAPI(
         title="AI Store Assistant",
@@ -706,7 +829,45 @@ def create_app(
     app.state.pipeline_factory = factory
     app.state.jobs = job_manager or PipelineJobManager(factory)
     app.state.max_upload_bytes = int(max_upload_bytes)
+    app.state.bind_host = bind_host
+    app.state.bind_port = bind_port
+    app.state.startup_readiness = report
     app.state.yolo_info = None
+
+    @app.middleware("http")
+    async def security_and_limits(request: Request, call_next):
+        content_length = request.headers.get("content-length")
+        if content_length:
+            try:
+                too_big = int(content_length) > int(settings.max_request_bytes)
+            except ValueError:
+                too_big = False
+            if too_big:
+                return JSONResponse(status_code=413, content={"detail": "Request body too large"})
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
+    @app.exception_handler(sqlite3.OperationalError)
+    async def database_busy_handler(request: Request, exc: sqlite3.OperationalError) -> JSONResponse:
+        logger.error("Database operational error on %s: %s", request.url.path, sanitize_text(exc))
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Database is busy or unavailable; retry later"},
+            headers={"Retry-After": "2"},
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.error(
+            "Unhandled %s on %s: %s",
+            type(exc).__name__,
+            request.url.path,
+            sanitize_text(exc),
+        )
+        return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
     app.include_router(api_router)
     app.include_router(webhook_router)
@@ -716,10 +877,20 @@ def create_app(
         settings_, db_ = _state(request)
         if app.state.yolo_info is None:
             app.state.yolo_info = UltralyticsYoloDetector.availability(settings_.yolo_model_path)
+        live_report = validate_configuration(
+            settings_,
+            db=db_,
+            host=app.state.bind_host,
+            port=app.state.bind_port,
+        )
         return {
             "status": "ok" if db_.ping() else "degraded",
             "version": __version__,
             "time": iso(utcnow()),
+            "environment": settings_.environment,
+            "mode": live_report["mode"],
+            "components": readiness_summary(live_report),
+            "config_valid": live_report["valid"],
             "db": db_.ping(),
             "stats": db_.stats(),
             "yolo": app.state.yolo_info,
