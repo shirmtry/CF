@@ -46,6 +46,8 @@ htmlcov/
 !/reports/cp09/g1-candidate/windows.json
 !/reports/cp09/g1-cand-wide/windows.json
 !/reports/cp09/windows-providers-g1.json
+!/reports/cp10/
+!/reports/cp10/*.md
 **/kaggle.json
 **/kernel-metadata.json
 **/*.part
