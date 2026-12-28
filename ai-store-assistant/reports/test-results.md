@@ -2,6 +2,7 @@
 
 ## CP09-G.1 · Kiểm tra Windows ngày 27/12/2026
 
+- **Giai đoạn B** (mã nền `df921f4`): bộ CP09 đạt **52 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 2,62 giây; JUnit ghi 2,501 giây. Thư mục `.cache/cp09/check-g1-b-fdf7a938/`; `cp09.xml` SHA-256 `acc515f41e0564c3cac82659a7d1b330a10df1fcf27c51effc9e1375cd5b2666`, `cp09.txt` SHA-256 `8d9e0b97ce60c9172281d9cddd2ffca4b6cda85fb6dc7c9662b49eb030bcc267`. Bằng chứng GPU là `gpu-smoke.json` thật từ worker Kaggle (không phải test mô phỏng).
 - **Giai đoạn A** (mã nền `e619070`): bộ CP09 gồm `test_cp09_data.py`, `test_cp09_gpu.py`, `test_cp09_sources.py`, `test_cp09_providers.py` đạt **52 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 18,05 giây; JUnit ghi 17,940 giây. Thư mục `.cache/cp09/check-g1-a-f5402e85/`; `cp09.xml` SHA-256 `fe4474691ad7a3a5e7afdc912b4f3fb9c1c683bbf33b83ae11608fe0aad927e5`, `cp09.txt` SHA-256 `ca09bb702d2dd583969ecb096b7139e8ece9650c8991010b67d83ef38c7d4029`.
 
 ## CP09-G · Kiểm tra Windows ngày 27/12/2026

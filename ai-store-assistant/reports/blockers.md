@@ -18,7 +18,7 @@ Cập nhật: 2026-12-27 (UTC).
 
 ## Đang mở (OPEN)
 
-- **CP09-G.1 · Đánh giá ứng viên Windows**. Ứng viên `cp09-5e059256317d` đã có `best.pt`/`last.pt` đã xác minh nhưng chưa đánh giá trên Windows, chưa chạy lại regression 188 và chưa so sánh DirectML. Chưa phê duyệt thay model production.
+- **CP09-G.1 · Đánh giá ứng viên Windows**. Ứng viên `cp09-5e059256317d` đã có `best.pt`/`last.pt` đã xác minh và GPU smoke test PASS trên Tesla T4 (`gpu-smoke.json`), nhưng chưa đánh giá trên Windows, chưa chạy lại regression 188 và chưa so sánh DirectML. Tỷ lệ sử dụng GPU (`GPU utilization`) không có trong log nên `NOT_VERIFIABLE`. Chưa phê duyệt thay model production.
 - **CP09-H/I**. [Pipeline mô phỏng Windows](cp09/windows-pipeline-g.json) đã chạy trên CPU và Intel UHD qua DirectML với baseline. Cần xác minh checkpoint và đánh giá ứng viên trước khi cân nhắc sử dụng. Chưa xác minh hiệu năng tại cửa hàng và điều kiện sử dụng model khi phân phối.
 - **Phạm vi dữ liệu**. 576 ảnh mô phỏng với đúng một lớp người, train không có ảnh nền. Dữ liệu không chứng minh độ chính xác cho nghiệp vụ cửa hàng. Chưa dùng dữ liệu khách hàng. Tập retail test được giữ riêng khỏi training và lựa chọn tham số.
 

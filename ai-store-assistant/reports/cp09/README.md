@@ -23,6 +23,22 @@ Trước khi sửa: `git status --porcelain` sạch; `HEAD`, `origin/main` và `
 | Thu thập | `collect` tải đủ output và xác minh `best.pt` SHA-256 `e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6`; bản xác minh ở `models/cp09/cp09-5e059256317d/` (ngoài Git) |
 | Giới hạn | `status` trước khi thu thập in `GPU availability NOT_VERIFIABLE until CUDA evidence is collected`. Bằng chứng GPU chỉ được tính sau khi `collect` kiểm tra `gpu-smoke.json` và `metrics.json` |
 
+### Giai đoạn B · GPU runtime và smoke test — PASS
+
+Bằng chứng từ `models/cp09/cp09-5e059256317d/gpu-smoke.json` (SHA-256 `b133957239cc9bb917da6f6b3248bece2c4088bed3ab48a398cb25126fab4194`) và log thô của Kaggle; `collect` chỉ chấp nhận khi `verify_smoke()` khớp `metrics.json` và cấu hình.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Thiết bị | `cuda:0`; `Tesla T4`; accelerator yêu cầu `NvidiaTeslaT4` khớp metadata |
+| VRAM | Tổng 14.912 MiB; trống 14.807 MiB lúc smoke; ngưỡng tối thiểu 6.144 MiB trong `configs/cp09.json` |
+| CUDA / PyTorch | CUDA 13.0; `torch 2.11.0+cu130`; Python 3.13.16; Ultralytics 8.4.262; log worker xác nhận `CUDA:0 (Tesla T4, 14912MiB)` |
+| Smoke test | Ma trận `[[1,2],[3,4]] @ [[1,2],[3,4]]` trên `cuda:0` trả đúng `[[7,10],[15,22]]`; `torch.cuda.synchronize(0)` sau phép nhân; kết quả hữu hạn, không NaN/Inf |
+| Không CPU fallback | `gpu_info()` dừng nếu CUDA không khả dụng hoặc VRAM trống dưới ngưỡng; `verify_smoke()` buộc `device=cuda:0`; `run_job()` kiểm tra `trainer.device.type == 'cuda'` |
+| Đồng bộ trước/sau benchmark | Sau training có `torch.cuda.synchronize()`. Trong `measure()`: đồng bộ và `reset_peak_memory_stats()` trước khi đo, đồng bộ sau mỗi lần suy luận. `verify_smoke()` khớp `hardware` và `torch` giữa baseline/candidate |
+| Bộ nhớ GPU | Ghi chú của Ultralytics hiển thị `2.07G` mỗi epoch; `train_peak_torch_mib` = 1.616,02 MiB; đỉnh cấp phát khi suy luận baseline/candidate = 42,08 / 41,87 MiB |
+| Thời gian | Log: `CUDA smoke test PASS` tại 11,749 s; header training 325,089 s; bắt đầu train 334,420 s; early stop 578,321 s; kết thúc 589,213 s. `elapsed_seconds` = 578,135 s; phiên GPU tính 601 s |
+| GPU utilization | `NOT_VERIFIABLE`: log không chứa số đo `nvidia-smi` hay tỷ lệ sử dụng GPU. Không suy diễn |
+
 ## Trạng thái kiểm chứng
 
 | Nội dung | Kết quả ngày 27/12/2026 |
