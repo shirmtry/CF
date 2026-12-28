@@ -72,22 +72,31 @@ def configure_logging(
     """Configure a rotating, sanitized log file under settings.log_dir.
 
     Safe to call multiple times: previously installed handlers are replaced.
-    The log file is the only writable output; all paths stay inside the workspace.
+    The same sanitized rotating handler is attached to the application logger
+    and to uvicorn loggers so access/error logs cannot leak credentials or grow
+    without bound. All paths stay inside the workspace.
     """
     settings.log_dir.mkdir(parents=True, exist_ok=True)
     log_path = settings.log_dir / filename
     resolved_level = getattr(logging, str(level or settings.log_level or "INFO").upper(), logging.INFO)
 
-    logger = logging.getLogger("store_assistant")
-    logger.setLevel(resolved_level)
-    logger.propagate = False
-    for handler in list(logger.handlers):
-        if getattr(handler, "_store_assistant_handler", False):
-            logger.removeHandler(handler)
-            try:
-                handler.close()
-            except Exception:
-                pass
+    managed_loggers = (
+        logging.getLogger("store_assistant"),
+        logging.getLogger("uvicorn"),
+        logging.getLogger("uvicorn.error"),
+        logging.getLogger("uvicorn.access"),
+    )
+    stale: set[logging.Handler] = set()
+    for target in managed_loggers:
+        for handler in list(target.handlers):
+            if getattr(handler, "_store_assistant_handler", False):
+                target.removeHandler(handler)
+                stale.add(handler)
+    for handler in stale:
+        try:
+            handler.close()
+        except Exception:
+            pass
 
     formatter = _SanitizingFormatter(_LOG_FORMAT)
     file_handler = RotatingFileHandler(
@@ -99,16 +108,30 @@ def configure_logging(
     )
     file_handler.setFormatter(formatter)
     file_handler._store_assistant_handler = True  # type: ignore[attr-defined]
-    logger.addHandler(file_handler)
+    handlers: list[logging.Handler] = [file_handler]
 
     if stream:
         stream_handler = logging.StreamHandler()
         stream_handler.setFormatter(formatter)
         stream_handler._store_assistant_handler = True  # type: ignore[attr-defined]
-        logger.addHandler(stream_handler)
+        handlers.append(stream_handler)
 
-    # Uvicorn installs its own handlers; attach sanitizers so access/error logs
-    # cannot leak query tokens or credentials either.
+    logger = logging.getLogger("store_assistant")
+    logger.setLevel(resolved_level)
+    logger.propagate = False
+    for handler in handlers:
+        logger.addHandler(handler)
+
+    # Uvicorn loggers receive the same sanitized rotating file handler. They
+    # are configured before uvicorn starts with log_config=None so filters
+    # cannot be bypassed by uvicorn's default logging configuration.
+    for target in managed_loggers[1:]:
+        target.setLevel(resolved_level)
+        target.propagate = False
+        for handler in handlers:
+            target.addHandler(handler)
+
+    # Defensive: sanitize any third-party handlers that may already exist.
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         uv_logger = logging.getLogger(name)
         for handler in uv_logger.handlers:

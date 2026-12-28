@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import math
 import os
 import re
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -46,6 +49,154 @@ def _writable(directory: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+def _sha256_file(path: Path) -> str | None:
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
+        return None
+
+
+def _settings_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Validate numeric bounds and enum settings that would silently weaken controls."""
+    problems: list[str] = []
+
+    def require(condition: bool, name: str, message: str) -> None:
+        if not condition:
+            problems.append(f"{name}: {message}")
+
+    def finite(name: str) -> bool:
+        value = getattr(settings, name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return False
+        return math.isfinite(float(value))
+
+    float_names = (
+        "det_conf", "det_iou", "tracker_track_thresh", "tracker_low_thresh",
+        "tracker_match_thresh", "tracker_second_match_thresh", "tracker_min_box_area",
+        "default_fps", "session_timeout_seconds", "pos_correlation_window_seconds",
+        "pos_discount_ratio_warn", "pos_discount_ratio_high", "pos_total_tolerance",
+        "pos_clock_tolerance_seconds", "http_timeout_seconds", "http_backoff_base",
+        "http_backoff_max", "http_max_retry_after", "camera_reconnect_base_delay",
+        "camera_reconnect_max_delay", "camera_open_timeout_seconds",
+        "camera_read_timeout_seconds", "disk_min_free_percent",
+    )
+    for name in float_names:
+        require(finite(name), name, "must be a finite number")
+
+    require(0 < settings.det_conf <= 1, "det_conf", "must be in (0, 1]")
+    require(0 < settings.det_iou <= 1, "det_iou", "must be in (0, 1]")
+    require(settings.yolo_imgsz >= 32, "yolo_imgsz", "must be >= 32")
+    require(0 < settings.tracker_track_thresh <= 1, "tracker_track_thresh", "must be in (0, 1]")
+    require(0 <= settings.tracker_low_thresh <= 1, "tracker_low_thresh", "must be in [0, 1]")
+    require(0 < settings.tracker_match_thresh <= 2, "tracker_match_thresh", "must be in (0, 2]")
+    require(0 < settings.tracker_second_match_thresh <= 2, "tracker_second_match_thresh", "must be in (0, 2]")
+    require(settings.tracker_buffer >= 1, "tracker_buffer", "must be >= 1")
+    require(settings.tracker_min_box_area >= 0, "tracker_min_box_area", "must be >= 0")
+    require(settings.default_fps > 0, "default_fps", "must be > 0")
+    require(settings.session_timeout_seconds > 0, "session_timeout_seconds", "must be > 0")
+    require(settings.crowd_threshold >= 0, "crowd_threshold", "must be >= 0")
+    require(settings.evidence_retention_days >= 0, "evidence_retention_days", "must be >= 0")
+    require(1 <= settings.evidence_jpeg_quality <= 100, "evidence_jpeg_quality", "must be in [1, 100]")
+    require(settings.evidence_max_per_track >= 0, "evidence_max_per_track", "must be >= 0")
+    require(settings.pos_correlation_window_seconds > 0, "pos_correlation_window_seconds", "must be > 0")
+    require(0 < settings.pos_discount_ratio_warn <= 1, "pos_discount_ratio_warn", "must be in (0, 1]")
+    require(0 < settings.pos_discount_ratio_high <= 1, "pos_discount_ratio_high", "must be in (0, 1]")
+    require(settings.pos_discount_ratio_warn <= settings.pos_discount_ratio_high, "pos_discount_ratio_warn", "must be <= pos_discount_ratio_high")
+    require(settings.pos_total_tolerance >= 0, "pos_total_tolerance", "must be >= 0")
+    require(settings.pos_webhook_max_bytes > 0, "pos_webhook_max_bytes", "must be > 0")
+    require(settings.pos_clock_tolerance_seconds >= 0, "pos_clock_tolerance_seconds", "must be >= 0")
+    require(settings.pos_webhook_receipt_retention_days >= 0, "pos_webhook_receipt_retention_days", "must be >= 0")
+    require(settings.max_request_bytes > 0, "max_request_bytes", "must be > 0")
+    require(settings.http_timeout_seconds > 0, "http_timeout_seconds", "must be > 0")
+    require(settings.http_max_retries >= 0, "http_max_retries", "must be >= 0")
+    require(settings.http_backoff_base >= 0, "http_backoff_base", "must be >= 0")
+    require(settings.http_backoff_max >= settings.http_backoff_base, "http_backoff_max", "must be >= http_backoff_base")
+    require(settings.http_max_retry_after > 0, "http_max_retry_after", "must be > 0")
+    require(settings.camera_reconnect_attempts >= 0, "camera_reconnect_attempts", "must be >= 0")
+    require(settings.camera_reconnect_base_delay >= 0, "camera_reconnect_base_delay", "must be >= 0")
+    require(settings.camera_reconnect_max_delay >= settings.camera_reconnect_base_delay, "camera_reconnect_max_delay", "must be >= camera_reconnect_base_delay")
+    require(settings.camera_open_timeout_seconds > 0, "camera_open_timeout_seconds", "must be > 0")
+    require(settings.camera_read_timeout_seconds > 0, "camera_read_timeout_seconds", "must be > 0")
+    require(settings.camera_max_consecutive_failures >= 1, "camera_max_consecutive_failures", "must be >= 1")
+    require(settings.camera_queue_size >= 1, "camera_queue_size", "must be >= 1")
+    require(settings.job_max_concurrent >= 1, "job_max_concurrent", "must be >= 1")
+    require(settings.job_max_pending >= 1, "job_max_pending", "must be >= 1")
+    require(settings.job_max_history >= 1, "job_max_history", "must be >= 1")
+    require(settings.log_max_bytes > 0, "log_max_bytes", "must be > 0")
+    require(settings.log_backup_count >= 0, "log_backup_count", "must be >= 0")
+    require(settings.log_level in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}, "log_level", "must be DEBUG/INFO/WARNING/ERROR/CRITICAL")
+    require(settings.disk_min_free_mb >= 0, "disk_min_free_mb", "must be >= 0")
+    require(0 <= settings.disk_min_free_percent <= 100, "disk_min_free_percent", "must be in [0, 100]")
+    if settings.expected_model_sha256:
+        require(
+            bool(re.fullmatch(r"[0-9a-f]{64}", settings.expected_model_sha256)),
+            "expected_model_sha256",
+            "must be a 64-character lowercase hex SHA-256",
+        )
+    errors = [_issue("settings", "invalid_setting", problem) for problem in problems]
+    if problems:
+        status = STATUS_ERROR
+        detail = f"{len(problems)} invalid setting(s)"
+    else:
+        status = STATUS_LIVE
+        detail = "numeric bounds and enumerations valid"
+    return _component(status, "config_bounds", detail, checked=len(float_names)), errors
+
+
+def _disk_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Report free space on the workspace drive against configurable thresholds."""
+    target = WORKSPACE_ROOT
+    try:
+        if target.exists():
+            import psutil
+
+            usage = psutil.disk_usage(str(target))
+            total, free = int(usage.total), int(usage.free)
+        else:
+            usage = shutil.disk_usage(str(target))
+            total, free = int(usage.total), int(usage.free)
+    except Exception as exc:
+        message = f"disk usage unavailable: {type(exc).__name__}: {exc}"
+        return (
+            _component(STATUS_NOT_VERIFIABLE, "disk", message),
+            [],
+        )
+    free_percent = round((free / total) * 100.0, 2) if total > 0 else 0.0
+    min_mb = int(settings.disk_min_free_mb)
+    min_percent = float(settings.disk_min_free_percent)
+    low = (free < min_mb * 1024 * 1024) or (free_percent < min_percent)
+    errors: list[dict[str, str]] = []
+    if low:
+        message = (
+            f"low disk space on workspace drive: {free_percent}% free "
+            f"(minimum {min_percent}% / {min_mb} MiB)"
+        )
+        errors.append(_issue("disk", "disk_space_low", message))
+        status = STATUS_ERROR
+        detail = message
+    else:
+        status = STATUS_LIVE
+        detail = f"{free_percent}% free ({free // (1024 * 1024)} MiB free)"
+    return (
+        _component(
+            status,
+            "disk",
+            detail,
+            mount=str(target),
+            total_bytes=total,
+            free_bytes=free,
+            free_percent=free_percent,
+            min_free_mb=min_mb,
+            min_free_percent=min_percent,
+        ),
+        errors,
+    )
 
 
 def _storage_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]]]:
@@ -205,6 +356,30 @@ def _yolo_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]
         )
     device = str(settings.yolo_device or "cpu").strip().lower()
     cuda_available: bool | None = None
+    weights_sha256: str | None = None
+    expected_sha = settings.expected_model_sha256
+    hash_matches: bool | None = None
+    if weights_ok:
+        weights_sha256 = _sha256_file(settings.yolo_model_path)
+    if expected_sha:
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+            errors.append(
+                _issue(
+                    "yolo",
+                    "weights_hash_setting_invalid",
+                    "STORE_ASSISTANT_MODEL_SHA256 must be a 64-character lowercase hex SHA-256",
+                )
+            )
+        elif weights_ok:
+            hash_matches = weights_sha256 == expected_sha
+            if not hash_matches:
+                errors.append(
+                    _issue(
+                        "yolo",
+                        "weights_hash_mismatch",
+                        f"YOLO weights SHA-256 mismatch at {settings.yolo_model_path}",
+                    )
+                )
     if device.startswith("cuda"):
         try:
             import torch
@@ -228,11 +403,26 @@ def _yolo_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]
     if not installed:
         errors.append(_issue("yolo", "ultralytics_missing", "ultralytics package is not installed"))
         return (
-            _component(STATUS_ERROR, "yolo", "ultralytics is not installed", weights_present=weights_ok, device=device),
+            _component(
+                STATUS_ERROR,
+                "yolo",
+                "ultralytics is not installed",
+                weights_present=weights_ok,
+                weights_sha256=weights_sha256,
+                weights_sha256_matches=hash_matches,
+                device=device,
+            ),
             errors,
             warnings,
         )
-    if not weights_ok:
+    hash_error = any(
+        e["component"] == "yolo" and e["code"] in {"weights_hash_mismatch", "weights_hash_setting_invalid"}
+        for e in errors
+    )
+    if hash_error:
+        status = STATUS_ERROR
+        detail = "YOLO weights hash verification failed"
+    elif not weights_ok:
         message = f"YOLO weights not found at {settings.yolo_model_path}"
         if settings.is_production:
             errors.append(_issue("yolo", "weights_missing", message))
@@ -240,7 +430,9 @@ def _yolo_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]
             warnings.append(_issue("yolo", "weights_missing", message))
         status = STATUS_NOT_CONFIGURED
         detail = message
-    elif any(e["component"] == "yolo" and e["code"] == "cuda_unavailable" for e in errors):
+    elif any(
+        e["component"] == "yolo" and e["code"] == "cuda_unavailable" for e in errors
+    ):
         status = STATUS_ERROR
         detail = f"device {settings.yolo_device} requested but CUDA is unavailable"
     else:
@@ -254,6 +446,8 @@ def _yolo_check(settings: Settings) -> tuple[dict[str, Any], list[dict[str, str]
             installed=installed,
             weights_present=weights_ok,
             weights_path=weights_detail,
+            weights_sha256=weights_sha256,
+            weights_sha256_matches=hash_matches,
             device=device,
             cuda_available=cuda_available,
             cuda_claimed=False if device == "cpu" else cuda_available,
@@ -507,6 +701,14 @@ def validate_configuration(
         storage, storage_errors = _storage_check(settings)
         components["storage"] = storage
         errors.extend(storage_errors)
+
+    settings_component, settings_errors = _settings_check(settings)
+    components["settings"] = settings_component
+    errors.extend(settings_errors)
+
+    disk_component, disk_errors = _disk_check(settings)
+    components["disk"] = disk_component
+    errors.extend(disk_errors)
 
     database, database_errors = _database_check(db)
     components["database"] = database

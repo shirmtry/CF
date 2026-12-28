@@ -92,7 +92,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if running is not None:
         print(f"Error: server already running (pid {running}); stop it first.", file=sys.stderr)
         return 2
-    configure_logging(settings, level=args.log_level, stream=False)
+    configure_logging(settings, level=args.log_level, stream=True)
     try:
         app = create_app(
             settings,
@@ -110,6 +110,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             host=args.host,
             port=args.port,
             log_level=str(args.log_level).lower(),
+            log_config=None,
             timeout_graceful_shutdown=10,
         )
     finally:
@@ -118,7 +119,27 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def cmd_validate_config(args: argparse.Namespace) -> int:
-    settings = Settings.from_env()
+    try:
+        settings = Settings.from_env()
+    except Exception as exc:
+        _print_json(
+            {
+                "environment": "unknown",
+                "mode": "UNKNOWN",
+                "valid": False,
+                "errors": [
+                    {
+                        "component": "settings",
+                        "code": "settings_load_failed",
+                        "message": sanitize_text(f"{type(exc).__name__}: {exc}"),
+                    }
+                ],
+                "warnings": [],
+                "components": {},
+                "statuses": {},
+            }
+        )
+        return 1
     if args.data_dir:
         settings.data_dir = Path(args.data_dir)
     db: Database | None = None
@@ -140,6 +161,19 @@ def cmd_validate_config(args: argparse.Namespace) -> int:
     if args.strict and report["warnings"]:
         return 1
     return 0
+
+
+def cmd_verify_deployment(args: argparse.Namespace) -> int:
+    from store_assistant.hardening import verify_deployment
+
+    settings, _ = _prepare(args)
+    report = verify_deployment(
+        settings,
+        require_weights=not args.allow_missing_weights,
+        check_config=True,
+    )
+    _print_json(report)
+    return 0 if report["ok"] else 1
 
 
 def cmd_backup(args: argparse.Namespace) -> int:
@@ -386,6 +420,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--strict", action="store_true", help="Exit non-zero when warnings are present.")
     p.set_defaults(func=cmd_validate_config)
+
+    p = sub.add_parser(
+        "verify-deployment",
+        help="Verify workspace paths, pinned dependencies, model hash, DB integrity, disk and config.",
+    )
+    p.add_argument(
+        "--allow-missing-weights",
+        action="store_true",
+        help="Report missing model weights as NOT_VERIFIABLE instead of failure.",
+    )
+    p.set_defaults(func=cmd_verify_deployment)
 
     p = sub.add_parser("backup", help="Create a consistent SQLite backup (online backup API).")
     p.add_argument("--output", default=None, help="Destination .db path inside D:\\CF (default data/backups).")

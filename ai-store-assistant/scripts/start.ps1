@@ -7,7 +7,8 @@ param(
     [string]$BindHost = "127.0.0.1",
     [int]$Port = 8000,
     [switch]$Background,
-    [string]$LogLevel = "info"
+    [string]$LogLevel = "info",
+    [switch]$AllowNetworkExposure
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +26,26 @@ if (-not (Test-Path -LiteralPath $Python)) {
 }
 Set-Location -LiteralPath $ProjectRoot
 
+$loopbackHosts = @("127.0.0.1", "localhost", "::1")
+if (-not ($loopbackHosts -contains $BindHost)) {
+    if (-not $AllowNetworkExposure) {
+        Write-Error "Refusing non-loopback bind '$BindHost' without -AllowNetworkExposure. Default is local-only 127.0.0.1."
+        exit 1
+    }
+    Write-Host "WARNING: binding to non-loopback host '$BindHost'; ensure API key, TLS and firewall controls are in place." -ForegroundColor Yellow
+}
+
+function Rotate-LogFile([string]$Path, [long]$MaxBytes = 5242880, [int]$Keep = 2) {
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    if ((Get-Item -LiteralPath $Path).Length -lt $MaxBytes) { return }
+    for ($i = $Keep; $i -ge 1; $i--) {
+        $older = "$Path.$i"
+        $newer = if ($i -eq 1) { $Path } else { "$Path.$($i - 1)" }
+        if (Test-Path -LiteralPath $older) { Remove-Item -LiteralPath $older -Force }
+        if (Test-Path -LiteralPath $newer) { Move-Item -LiteralPath $newer -Destination $older -Force }
+    }
+}
+
 # Refuse to start when configuration is invalid for this environment.
 & $Python -m store_assistant validate-config --host $BindHost --port $Port | Out-Null
 if ($LASTEXITCODE -ne 0) {
@@ -38,6 +59,8 @@ if ($Background) {
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $stdout = Join-Path $logDir "server.stdout.log"
     $stderr = Join-Path $logDir "server.stderr.log"
+    Rotate-LogFile $stdout
+    Rotate-LogFile $stderr
     $proc = Start-Process -FilePath $Python `
         -ArgumentList @("-m", "store_assistant", "serve", "--host", $BindHost, "--port", $Port, "--log-level", $LogLevel) `
         -WorkingDirectory $ProjectRoot -WindowStyle Hidden -PassThru `

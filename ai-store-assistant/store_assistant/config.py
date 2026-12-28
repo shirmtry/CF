@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,9 +53,12 @@ def _env_float(name: str, default: float) -> float:
     if value is None or value == "":
         return default
     try:
-        return float(value)
+        parsed = float(value)
     except ValueError as exc:
         raise ValueError(f"Environment variable {name} must be a number") from exc
+    if not math.isfinite(parsed):
+        raise ValueError(f"Environment variable {name} must be a finite number")
+    return parsed
 
 
 def _env_str(name: str, default: str | None = None) -> str | None:
@@ -106,6 +110,9 @@ class Settings:
     log_dir: Path = field(default_factory=lambda: _env_path("STORE_ASSISTANT_LOG_DIR", PROJECT_ROOT / "logs"))
     models_dir: Path = field(default_factory=lambda: _env_path("STORE_ASSISTANT_MODELS_DIR", PROJECT_ROOT / "models"))
     yolo_model_path: Path | None = None
+    expected_model_sha256: str | None = field(
+        default_factory=lambda: _env_str("STORE_ASSISTANT_MODEL_SHA256")
+    )
 
     # Detection
     det_conf: float = field(default_factory=lambda: _env_float("STORE_ASSISTANT_DET_CONF", 0.35))
@@ -154,7 +161,16 @@ class Settings:
     pos_clock_tolerance_seconds: float = field(
         default_factory=lambda: _env_float("STORE_ASSISTANT_POS_CLOCK_TOLERANCE_SECONDS", 300.0)
     )
+    pos_webhook_receipt_retention_days: int = field(
+        default_factory=lambda: _env_int("STORE_ASSISTANT_POS_WEBHOOK_RECEIPT_RETENTION_DAYS", 30)
+    )
     max_request_bytes: int = field(default_factory=lambda: _env_int("STORE_ASSISTANT_MAX_REQUEST_BYTES", 12 * 1024 * 1024))
+
+    # Disk capacity guard for readiness / health
+    disk_min_free_mb: int = field(default_factory=lambda: _env_int("STORE_ASSISTANT_DISK_MIN_FREE_MB", 512))
+    disk_min_free_percent: float = field(
+        default_factory=lambda: _env_float("STORE_ASSISTANT_DISK_MIN_FREE_PERCENT", 5.0)
+    )
 
     # HTTP retry policy (used for Telegram / webhook / provider calls)
     http_timeout_seconds: float = 10.0
@@ -207,6 +223,9 @@ class Settings:
             self.yolo_model_path = self.models_dir / "yolov8n.pt"
         else:
             self.yolo_model_path = Path(self.yolo_model_path)
+        if self.expected_model_sha256 is not None:
+            normalized = str(self.expected_model_sha256).strip().lower()
+            self.expected_model_sha256 = normalized or None
 
     @property
     def is_production(self) -> bool:
@@ -296,6 +315,10 @@ class Settings:
             "webhook_configured": bool(self.webhook_url),
             "webhook_signing_configured": bool(self.webhook_secret),
             "pos_webhook_configured": bool(self.pos_webhook_secret),
+            "pos_webhook_receipt_retention_days": self.pos_webhook_receipt_retention_days,
+            "expected_model_sha256_configured": bool(self.expected_model_sha256),
+            "disk_min_free_mb": self.disk_min_free_mb,
+            "disk_min_free_percent": self.disk_min_free_percent,
             "camera_queue_size": self.camera_queue_size,
             "job_max_concurrent": self.job_max_concurrent,
             "log_level": self.log_level,

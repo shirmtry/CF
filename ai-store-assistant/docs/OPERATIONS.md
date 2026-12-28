@@ -142,7 +142,35 @@ When `STORE_ASSISTANT_API_KEY` is set, pass it to `/api/readiness` via `X-API-Ke
 | Jobs show `failed` after a crash/restart | Expected: jobs left `running` are marked failed with an interruption error and are not re-run automatically to avoid duplicate work; resubmit if needed. |
 | Log rotation | Files `store_assistant.log`, `.log.1`, `.log.2`, `.log.3`; old backups deleted by the rotating handler. |
 
-## 9. Windows-native end-to-end verification
+## 9. Reproducible installation, deployment verification and rollback
+
+Windows-native scripts under `scripts/`:
+
+```powershell
+# Fresh/reproducible install (pinned requirements.lock.txt, verified baseline weights, DB init)
+.\scripts\install.ps1
+# Missing weights can be downloaded and hash-checked explicitly:
+.\scripts\install.ps1 -DownloadWeights
+
+# Deployment verification (paths, pinned versions, model hash, DB integrity, disk, config, ACL, binding)
+.\scripts\verify-deployment.ps1
+
+# Restrict data/evidence/logs/models/.env to current user + SYSTEM + Administrators
+.\scripts\harden-permissions.ps1
+
+# Roll back to the known-good production baseline and optionally restore a validated backup
+.\scripts\stop.ps1
+.\scripts\rollback.ps1 -BackupPath D:\CF\ai-store-assistant\data\backups\pre-upgrade.db -Yes
+```
+
+- `install.ps1` refuses paths outside `D:\CF`, requires Python 3.11.x from `D:\CF\tools\python311`, and never overwrites mismatched weights.
+- `verify-deployment.ps1` exits non-zero on failed checks; ACL findings flag inherited broad write access (for example `Authenticated Users: Modify`). Run `harden-permissions.ps1` on the pilot host before processing real footage/POS data.
+- `start.ps1` binds to `127.0.0.1` by default. Binding to a non-loopback host requires the explicit `-AllowNetworkExposure` switch in addition to production configuration validation (API key required). TLS and Windows firewall rules must be supplied externally.
+- Background `server.stdout.log` / `server.stderr.log` are size-rotated by `start.ps1`; `store_assistant.log` and uvicorn logs share the sanitized rotating handler configured by the application.
+- New settings: `STORE_ASSISTANT_MODEL_SHA256` (optional production hash enforcement), `STORE_ASSISTANT_DISK_MIN_FREE_MB` / `_PERCENT`, `STORE_ASSISTANT_POS_WEBHOOK_RECEIPT_RETENTION_DAYS`.
+- Automatic OS-level restart after a crash is not configured by these scripts; use Windows Task Scheduler or an operator-approved supervisor on the pilot host. Interrupted jobs are not re-run automatically.
+
+## 10. Windows-native end-to-end verification
 
 The automated loopback check uses a temporary database and a fresh port. It starts the server twice, checks the dashboard, readiness, demo and evidence, then confirms that the second process reads the first run. It leaves the operational database alone.
 

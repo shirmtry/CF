@@ -88,7 +88,13 @@ cd D:\CF\ai-store-assistant
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-`requirements.lock.txt` pins the exact verified versions.
+`requirements.lock.txt` pins the exact verified versions. For an automated reproducible install (creates/reuses `.venv`, installs the lock file, verifies `models\yolov8n.pt` SHA-256, initializes SQLite and runs deployment checks) use:
+
+```powershell
+.\scripts\install.ps1
+```
+
+`.\scripts\verify-deployment.ps1` runs the same checks later; `.\scripts\harden-permissions.ps1` restricts ACLs on `data`, `evidence`, `logs`, `models` and `.env`. See `docs/OPERATIONS.md` section 9.
 
 ## 4. FFmpeg 9.1 portable (gyan.dev)
 

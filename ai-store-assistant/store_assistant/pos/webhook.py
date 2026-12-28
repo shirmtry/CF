@@ -8,7 +8,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from store_assistant.config import Settings
@@ -19,9 +19,12 @@ from store_assistant.domain import (
     pos_transaction_hash,
     utcnow,
 )
+from store_assistant.logging_setup import get_logger, sanitize_text
 from store_assistant.pos.audit import PosAuditor
 from store_assistant.pos.parser import normalize_status, parse_timestamp
 from store_assistant.storage.database import Database
+
+logger = get_logger("pos.webhook")
 
 STORE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 TRANSACTION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -504,4 +507,13 @@ class PosWebhookService:
             if stored["response"] != response:
                 response = dict(stored["response"])
                 response["idempotent_replay"] = True
+        retention_days = int(self.settings.pos_webhook_receipt_retention_days)
+        if retention_days > 0:
+            try:
+                self.db.prune_pos_webhook_receipts(current - timedelta(days=retention_days))
+            except Exception as exc:
+                logger.warning(
+                    "POS webhook receipt pruning failed: %s",
+                    sanitize_text(f"{type(exc).__name__}: {exc}"),
+                )
         return response

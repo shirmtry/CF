@@ -232,6 +232,23 @@ CREATE TABLE IF NOT EXISTS pos_webhook_receipts (
 CREATE INDEX IF NOT EXISTS idx_pos_webhook_received ON pos_webhook_receipts(received_at);
 """
 
+SCHEMA_VERSION = 3
+# Additive migrations for databases created by earlier checkpoints. Each entry
+# is (table, column, SQL column definition) and is applied idempotently.
+COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("pipeline_runs", "metrics_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("pipeline_runs", "errors_json", "TEXT NOT NULL DEFAULT '[]'"),
+    ("visitor_tracks", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("events", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("evidence", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("pipeline_jobs", "options_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("pipeline_jobs", "started_at", "TEXT"),
+    ("pipeline_jobs", "finished_at", "TEXT"),
+    ("pipeline_jobs", "run_id", "TEXT"),
+    ("pipeline_jobs", "result_json", "TEXT"),
+    ("pipeline_jobs", "error", "TEXT"),
+)
+
 
 def _dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
@@ -259,13 +276,42 @@ class Database:
         finally:
             conn.close()
 
+    @staticmethod
+    def _migrate_columns(conn: sqlite3.Connection) -> list[str]:
+        applied: list[str] = []
+        for table, column, ddl in COLUMN_MIGRATIONS:
+            existing = {
+                row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            if not existing:
+                continue
+            if column not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+                applied.append(f"{table}.{column}")
+        return applied
+
     def init_schema(self) -> None:
         with self.connection() as conn:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(SCHEMA_SQL)
+            row = conn.execute(
+                "SELECT value FROM schema_meta WHERE key = 'schema_version'"
+            ).fetchone()
+            if row is not None:
+                try:
+                    existing_version = int(str(row["value"]))
+                except (TypeError, ValueError):
+                    existing_version = 0
+                if existing_version > SCHEMA_VERSION:
+                    raise RuntimeError(
+                        f"Database schema version {existing_version} is newer than supported "
+                        f"version {SCHEMA_VERSION}"
+                    )
+            self._migrate_columns(conn)
             conn.execute(
-                "INSERT INTO schema_meta(key, value) VALUES('schema_version', '3') "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+                "INSERT INTO schema_meta(key, value) VALUES('schema_version', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (str(SCHEMA_VERSION),),
             )
 
     # ------------------------------------------------------------------ stores/cameras
