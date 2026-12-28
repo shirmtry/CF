@@ -39,6 +39,41 @@ Bằng chứng từ `models/cp09/cp09-5e059256317d/gpu-smoke.json` (SHA-256 `b13
 | Thời gian | Log: `CUDA smoke test PASS` tại 11,749 s; header training 325,089 s; bắt đầu train 334,420 s; early stop 578,321 s; kết thúc 589,213 s. `elapsed_seconds` = 578,135 s; phiên GPU tính 601 s |
 | GPU utilization | `NOT_VERIFIABLE`: log không chứa số đo `nvidia-smi` hay tỷ lệ sử dụng GPU. Không suy diễn |
 
+### Giai đoạn C · Kết quả training — PASS
+
+Job chạy đúng cấu hình đã gửi (seed 9027, YOLOv8n, 640 px, batch 8, AdamW, `lr0=0.001`, freeze 10, `close_mosaic=5`, tối đa 20 epoch, patience 5, FP32 `amp=false`, `workers=0`, `deterministic=true`). `args.yaml` trên worker khớp các giá trị này; dữ liệu chỉ gồm train/validation (384/144 ảnh), không có retail test. Không thay đổi split, seed, mã nguồn hay hyperparameter.
+
+- Training dừng sớm bình thường tại epoch 19 vì không cải thiện trong 5 epoch liền sau epoch tốt nhất 14 (`EarlyStopping` trong log). Không bị ngắt; không cần resume.
+- `training_seconds` = 255,17 s; `elapsed_seconds` = 578,135 s; phiên GPU 601 s; giới hạn 7.200 s không bị vượt.
+- Epoch 1 mất 19,019 s; các epoch 2–19 mất 11,919–13,035 s (từ cột `time` của `results.csv`). Đỉnh bộ nhớ PyTorch khi train 1.616,02 MiB.
+- `best.pt` là trọng số epoch 14; `last.pt` là epoch 19. Cả hai được worker xác minh là YOLO detect 1 lớp `person` trước khi lưu; `collect` xác minh lại SHA-256 và `verify_output()`.
+
+| Artifact | Byte | SHA-256 |
+|---|---:|---|
+| `best.pt` | 6.478.826 | `e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6` |
+| `last.pt` | 6.478.826 | `c435d05c8ec9e1ff26210c60cf5b0489d789f1c2f7f5dd48171e8a7f2f345a96` |
+| `results.csv` | 2.447 | `3aeae65d1a116bffab39d7d5036d6de55f5c746e030b9a5afa8c7b08783b9980` |
+| `args.yaml` | 1.720 | `53a6f917a8461b81ffe13c6b53147ed603cac7193c164c388bb4bac013443abb` |
+| `metrics.json` | 2.381 | `fe611314c951e94bcb7ca0ee0f6763ad193eebd4709a267138247bcd069eb789` |
+| `audit.json` | 1.960 | `55cffdfc7a1ebd5bac7bbc280cec27f5b458ab52a824502789b18c92de756604` |
+| `samples.json` | 100.563 | `86be30f375dd321cda19e88608a969c6c9ef40e65670f4994f9494f51f799d92` |
+| `gpu-smoke.json` | 250 | `b133957239cc9bb917da6f6b3248bece2c4088bed3ab48a398cb25126fab4194` |
+| `manifest.json` | 2.557 | `1a9cb6703c15d3b3dd537a058258c847aa41fc9c0726f996701bfff469e56892` |
+| `cp09-5e059256317d.log` (thô, ngoài Git) | 220.256 | `0f3ed1cf1c7d93913f2ddde87cefb6f89bf99d7e1ff9d5738df7108b03b2e3ec` |
+
+Provenance đầy đủ ở [JSON của run](cp09-5e059256317d.json): NVIDIA PhysicalAI-SmartSpaces revision `d38193be60906679124732a4be9a6516821e2bed`, CC BY 4.0; `samples.json` SHA-256 `86be30f3…`; pretrained `yolov8n.pt` SHA-256 `f59b3d83…`; `model_license=AGPL-3.0`; `production_approved=false`, `windows_compatibility=PENDING`. Manifest và các artifact đã xác minh nằm tại `models/cp09/cp09-5e059256317d/` (ngoài Git).
+
+**Validation trên GPU T4 của cùng job** (144 ảnh, 744 người, `val`; baseline 80 lớp, candidate 1 lớp):
+
+| Model | P | R | mAP50 | mAP50–95 | p50 / p95 ms | FPS | TP / FP / FN @0,35 | P / R @0,35 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline `yolov8n.pt` | 0,9015 | 0,8078 | 0,8754 | 0,6538 | 9,349 / 11,072 | 104,923 | 534 / 11 / 210 | 0,9798 / 0,7177 |
+| Candidate `best.pt` | 0,9608 | 0,8696 | 0,9256 | 0,7459 | 9,118 / 9,908 | 108,936 | 660 / 33 / 84 | 0,9524 / 0,8871 |
+
+Cải thiện trên validation GPU: P +0,0592, R +0,0618, mAP50 +0,0502, mAP50–95 +0,0921. Ở ngưỡng vận hành 0,35, candidate tăng recall và giảm FN nhưng precision thấp hơn baseline (33 FP so với 11). Đây là so sánh trong cùng điều kiện GPU; đánh giá Windows CPU và retail test nằm ở giai đoạn D. Không dùng retail test để chọn model.
+
+**Đường cong và overfitting.** `results.csv` có 19 dòng hữu hạn, mAP50–95 tăng từ 0,65777 (epoch 1) lên đỉnh 0,74319 (epoch 14), sau đó giảm còn 0,73856 (epoch 19). Theo luật `assess()`: `best_map_epoch=14`, `final_map=0.73856 < 0.74319`, `final_train_loss=1.80911 < best_train_loss=1.99885`, `final_val_loss=2.1386 > best_val_loss=2.12979` → `possible_overfit=true`. Chênh lệch nhỏ (mAP50–95 −0,00463; val loss +0,00881) nhưng vẫn bị gắn cờ; `best.pt` lấy epoch 14. Chưa hoàn tất đánh giá retail/test.
+
 ## Trạng thái kiểm chứng
 
 | Nội dung | Kết quả ngày 27/12/2026 |

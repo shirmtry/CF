@@ -37,6 +37,7 @@ htmlcov/
 !/reports/cp09/windows-providers.json
 !/reports/cp09/windows-pipeline-g.json
 !/reports/cp09/windows-io.json
+!/reports/cp09/cp09-5e059256317d.json
 **/kaggle.json
 **/kernel-metadata.json
 **/*.part

@@ -38,7 +38,8 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP09-G báo cáo | Biên nhận job và 187 test | `da8931b` | PUSHED | VERIFIED |
 | CP09-G theo dõi | Kiểm tra riêng phiên bản, mã script và bằng chứng GPU. Toàn bộ 188 test đạt | `ea964ce` | PUSHED | VERIFIED |
 | CP09-G.1-A | Khôi phục job `COMPLETE`, xác minh nguồn/quota/artifacts; 52/52 test CP09 PASS | `df921f4` | PUSHED | VERIFIED |
-| CP09-G.1-B | Xác minh GPU T4, CUDA 13.0, VRAM 14.912 MiB và smoke test `cuda:0` PASS | `—` | PUSHED | VERIFIED |
+| CP09-G.1-B | Xác minh GPU T4, CUDA 13.0, VRAM 14.912 MiB và smoke test `cuda:0` PASS | `b76d0b4` | PUSHED | VERIFIED |
+| CP09-G.1-C | Training 19/20 epoch, early stop, `best.pt` epoch 14; lưu provenance JSON có SHA-256 | `—` | PUSHED | VERIFIED |
 
 ## CP09-G.1 · Khôi phục job Kaggle và đánh giá ứng viên (27/12/2026 UTC)
 
