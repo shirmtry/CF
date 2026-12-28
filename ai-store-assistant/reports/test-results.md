@@ -1,5 +1,9 @@
 # Test Results — AI Store Assistant
 
+## CP09-G.1 · Kiểm tra Windows ngày 27/12/2026
+
+- **Giai đoạn A** (mã nền `e619070`): bộ CP09 gồm `test_cp09_data.py`, `test_cp09_gpu.py`, `test_cp09_sources.py`, `test_cp09_providers.py` đạt **52 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 18,05 giây; JUnit ghi 17,940 giây. Thư mục `.cache/cp09/check-g1-a-f5402e85/`; `cp09.xml` SHA-256 `fe4474691ad7a3a5e7afdc912b4f3fb9c1c683bbf33b83ae11608fe0aad927e5`, `cp09.txt` SHA-256 `ca09bb702d2dd583969ecb096b7139e8ece9650c8991010b67d83ef38c7d4029`.
+
 ## CP09-G · Kiểm tra Windows ngày 27/12/2026
 
 **188 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trên `ea964ce` trong 198,92 giây. JUnit ghi 198,795 giây, 188 tên duy nhất trong 24 tệp, 136 bài nền và 52 bài CP09. Bộ test gồm kiểm tra lệnh `status` chỉ đọc đúng phiên bản và từ chối mã khác bản cục bộ. Đã chạy `status` thật với phiên bản 1. Bằng chứng trong `.cache/cp09/check-g-ba39c78a1a/`, `regression.xml` SHA-256 `4bd2f5ef942842b41a99c0fe0cbbbe9deb2f82d0b548340207840cebe3863d04`, `regression.txt` SHA-256 `9e37beecae0adff65ea075cd43bb8fafb8ade109809dfae3d28a2636728b504e`.

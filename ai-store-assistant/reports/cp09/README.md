@@ -4,6 +4,25 @@ Ngày 27/12/2026 · **CP09-G đã gửi job** · Giữ nguyên YOLOv8n productio
 
 Tiếp tục từ `67a417c7f34b77661a430926943149e3b0c25dd2`. PowerShell xác nhận đúng tệp `C:\Users\dinht\.kaggle\kaggle.json` bằng `Test-Path` và `Get-Item`. Hai trường JSON hợp lệ. CLI 2.2.6 và kagglesdk 0.1.40 sử dụng biến môi trường của tiến trình, không tạo cache đăng nhập. [Cách chạy](../../training/README.md) · [Cấu hình](../../configs/cp09.json) · [Nguồn và SHA-256](../../configs/cp09-sources.json).
 
+## CP09-G.1 · Khôi phục job, GPU, training và đánh giá
+
+Ngày 27/12/2026 (UTC) · Job riêng tư `cp09-5e059256317d` phiên bản 1 của CP09-G đã chạy xong trên Tesla T4. Model production giữ nguyên.
+
+### Giai đoạn A · Recovery và xác minh job — PASS
+
+Trước khi sửa: `git status --porcelain` sạch; `HEAD`, `origin/main` và `git ls-remote origin refs/heads/main` cùng `e61907074c30d2015c917a1528968456ea0a9d38`. Đã đọc `RESUME_STATE.md`, `reports/cp09/README.md` và các báo cáo CP09-G. Chỉ truy vấn đúng Run ID/Version, không submit hay hủy job.
+
+| Nội dung | Kết quả |
+|---|---|
+| Tồn tại | `cp09-5e059256317d` phiên bản 1 đọc được qua API theo đúng ref; là job CP09-G duy nhất |
+| Runtime | `COMPLETE`, `failure_message` trống. Không `ERROR`, không `CANCEL_*`, không hết hạn |
+| Metadata | `is_private=true`, `enable_gpu=true`, `machine_shape=NvidiaTeslaT4`. Source trên Kaggle khớp `kernel_source()` ở HEAD, SHA-256 `82651b2d80cd74b8a130e07fdbcd3d97afb5cebe412f5bbf5b56d22f4f26d577` |
+| Quota | Tổng 108.000 s; đã dùng 601 s; đặt trước 0 s; còn 107.399 s |
+| Thời gian tạo | Intent ghi `2026-12-27T15:53:44Z`, accepted ghi `2026-12-27T15:53:46Z` tại biên nhận `.cache/cp09/submissions/cp09-5e059256317d/` |
+| Thời gian chờ | Chính xác `NOT_VERIFIABLE`: API không trả mốc `QUEUED→RUNNING` và không có tiến trình poll trong lúc chạy. Danh sách tệp output của Kaggle ghi `18:22 UTC` ngày 27/12; trừ 601 s phiên GPU suy ra máy bắt đầu khoảng `18:12 UTC`, tức chờ khoảng 2 giờ 18 phút (trần 2 giờ 28 phút từ accepted đến mốc tạo output). Không dùng `metadata.lastRunTime` vì trả `2026-12-24` không khớp biên nhận |
+| Thu thập | `collect` tải đủ output và xác minh `best.pt` SHA-256 `e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6`; bản xác minh ở `models/cp09/cp09-5e059256317d/` (ngoài Git) |
+| Giới hạn | `status` trước khi thu thập in `GPU availability NOT_VERIFIABLE until CUDA evidence is collected`. Bằng chứng GPU chỉ được tính sau khi `collect` kiểm tra `gpu-smoke.json` và `metrics.json` |
+
 ## Trạng thái kiểm chứng
 
 | Nội dung | Kết quả ngày 27/12/2026 |

@@ -4,6 +4,8 @@ Cập nhật: 2026-12-27 (UTC).
 
 ## Đã xử lý (RESOLVED)
 
+- **CP09-G · Phiên GPU**. Job riêng tư `cp09-5e059256317d` phiên bản 1 đã `COMPLETE` (không lỗi, không hủy). Quota đã dùng 601 s, còn 107.399 s. `collect` xác minh `gpu-smoke.json`, `metrics.json`, `best.pt` SHA-256 `e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6`. Mốc `QUEUED→RUNNING` chính xác `NOT_VERIFIABLE`; thời gian chờ ước tính khoảng 2 giờ 18 phút. Không gửi lại job. [Báo cáo CP09](cp09/README.md).
+
 - **CP09-G · Xác thực Kaggle**. Tệp được chỉ định đã qua kiểm tra PowerShell và JSON. SDK xác nhận đúng tài khoản, đọc được notebook cá nhân và quota. Lúc gửi, tài khoản còn 30 giờ GPU. Kaggle xác nhận job riêng tư, mã nguồn khớp với mã cục bộ. [Thông tin phiên](cp09/README.md).
 
 - **CP08-B · Job qua restart**. SQLite lưu job và kết quả. Job đang chạy khi tiến trình bị dừng được đánh dấu thất bại, job còn chờ được nhận lại một lần. Bảy test job đã PASS. Vận hành một tiến trình quản lý hàng đợi trên mỗi DB.
@@ -16,7 +18,7 @@ Cập nhật: 2026-12-27 (UTC).
 
 ## Đang mở (OPEN)
 
-- **CP09-G · Phiên GPU**. Job `cp09-5e059256317d` phiên bản 1 đang chờ tài nguyên lúc 16:14 UTC ngày 27/12/2026. Chưa ghi nhận thời gian GPU đã dùng hoặc đặt trước. Không tự gửi lại job.
+- **CP09-G.1 · Đánh giá ứng viên Windows**. Ứng viên `cp09-5e059256317d` đã có `best.pt`/`last.pt` đã xác minh nhưng chưa đánh giá trên Windows, chưa chạy lại regression 188 và chưa so sánh DirectML. Chưa phê duyệt thay model production.
 - **CP09-H/I**. [Pipeline mô phỏng Windows](cp09/windows-pipeline-g.json) đã chạy trên CPU và Intel UHD qua DirectML với baseline. Cần xác minh checkpoint và đánh giá ứng viên trước khi cân nhắc sử dụng. Chưa xác minh hiệu năng tại cửa hàng và điều kiện sử dụng model khi phân phối.
 - **Phạm vi dữ liệu**. 576 ảnh mô phỏng với đúng một lớp người, train không có ảnh nền. Dữ liệu không chứng minh độ chính xác cho nghiệp vụ cửa hàng. Chưa dùng dữ liệu khách hàng. Tập retail test được giữ riêng khỏi training và lựa chọn tham số.
 

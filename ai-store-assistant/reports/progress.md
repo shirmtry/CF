@@ -37,6 +37,15 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP09-G Windows | Thử nghiệm CPU và DirectML trong SharedPipeline trên cùng 12 frame | `9a38898` | PUSHED | VERIFIED |
 | CP09-G báo cáo | Biên nhận job và 187 test | `da8931b` | PUSHED | VERIFIED |
 | CP09-G theo dõi | Kiểm tra riêng phiên bản, mã script và bằng chứng GPU. Toàn bộ 188 test đạt | `ea964ce` | PUSHED | VERIFIED |
+| CP09-G.1-A | Khôi phục job `COMPLETE`, xác minh nguồn/quota/artifacts; 52/52 test CP09 PASS | `CP09-G.1-A` | PUSHED | VERIFIED |
+
+## CP09-G.1 · Khôi phục job Kaggle và đánh giá ứng viên (27/12/2026 UTC)
+
+- **Giai đoạn A — PASS.** Trước khi sửa, `HEAD`, `origin/main` và `git ls-remote origin refs/heads/main` cùng `e61907074c30d2015c917a1528968456ea0a9d38`; working tree sạch.
+- Job riêng tư `cp09-5e059256317d` phiên bản 1 tồn tại ở runtime `COMPLETE`, `failure_message` trống. Metadata xác nhận private, GPU bật, `NvidiaTeslaT4`; source khớp `kernel_source()` ở HEAD với SHA-256 `82651b2d80cd74b8a130e07fdbcd3d97afb5cebe412f5bbf5b56d22f4f26d577`.
+- Quota 108.000 s; đã dùng 601 s; đặt trước 0 s; còn 107.399 s. Biên nhận: intent `15:53:44Z`, accepted `15:53:46Z`. Output trên Kaggle ghi `18:22 UTC`; trừ 601 s phiên GPU ước tính queue khoảng 2 giờ 18 phút (trần 2 giờ 28 phút). Mốc `QUEUED→RUNNING` chính xác `NOT_VERIFIABLE` qua API.
+- `collect` xác minh `best.pt` SHA-256 `e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6`; artifacts nằm ở `models/cp09/cp09-5e059256317d/` (ngoài Git). Không submit job mới, không hủy job, không đổi model production.
+- Bộ test CP09 đạt 52/52 PASS trong 18,05 giây tại `.cache/cp09/check-g1-a-f5402e85/`. Xem [báo cáo CP09](cp09/README.md) và [kiểm thử](test-results.md).
 
 ## Tiếp tục CP09-G ngày 27/12/2026
 
