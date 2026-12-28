@@ -1,6 +1,6 @@
 # CP09 · Huấn luyện Kaggle và đánh giá YOLO trên Windows
 
-Ngày 27/12/2026 · **CP09-G đã gửi job** · Giữ nguyên YOLOv8n production.
+Ngày 27/12/2026 · **CP09-G.1 hoàn tất: job T4 `COMPLETE`, artifacts xác minh, candidate vượt baseline trên validation/retail nhưng `NOT_APPROVED`; regression 188/188 PASS** · Giữ nguyên YOLOv8n production.
 
 Tiếp tục từ `67a417c7f34b77661a430926943149e3b0c25dd2`. PowerShell xác nhận đúng tệp `C:\Users\dinht\.kaggle\kaggle.json` bằng `Test-Path` và `Get-Item`. Hai trường JSON hợp lệ. CLI 2.2.6 và kagglesdk 0.1.40 sử dụng biến môi trường của tiến trình, không tạo cache đăng nhập. [Cách chạy](../../training/README.md) · [Cấu hình](../../configs/cp09.json) · [Nguồn và SHA-256](../../configs/cp09-sources.json).
 
@@ -101,6 +101,24 @@ Cải thiện trên validation GPU: P +0,0592, R +0,0618, mAP50 +0,0502, mAP50�
 - Tích hợp `SharedPipeline` 12 frame validation camera 0364 (ByteTrack, POS mô phỏng, evidence): baseline PT/ONNX cho 108 detection, 9 track, 9 sự kiện mỗi loại vào/ra vùng, 9 POS mô phỏng, 18 snapshot khớp SHA-256; candidate PT/ONNX cho 139/136 detection, 10 track, 10 sự kiện mỗi loại, 10 POS mô phỏng, 20 snapshot khớp SHA-256. Cả bốn lượt đều `completed`, đủ 12 frame, `tracker=bytetrack`, không lỗi. Đây là dữ liệu mô phỏng, không phải giao dịch thật.
 - Kết luận giai đoạn D: artifact PASS, đánh giá PASS ở mức bằng chứng; ứng viên vượt baseline trên cả validation và retail test nhưng **NOT_APPROVED** cho production vì dữ liệu mô phỏng một lớp, chênh lệch validation/retail và cờ overfit, chưa có dữ liệu cửa hàng thật, chưa hoàn tất tích hợp DirectML/regression (giai đoạn E) và chưa rà soát giấy phép AGPL-3.0. Model production không đổi.
 
+### Giai đoạn E · Tích hợp Windows và quyết định — PASS, candidate `NOT_APPROVED`
+
+- **Regression:** **188 PASS, 0 FAIL, 0 lỗi, 0 bỏ qua** trong 213,92 giây (JUnit 213,803 giây) ở 24 tệp test, gồm Windows E2E, YOLO thật, ONNX CPU, kiểm thử logic provider/DirectML, phát hiện người, ByteTrack, POS mô phỏng/audit/webhook, evidence SHA-256, Customer Analytics, API/dashboard, bảo mật/quyền riêng tư và rào chắn production-vs-demo. JUnit: `.cache/cp09/check-g1-e-c41e5a4a5704489785b2a2ca8639cc5d/regression.xml`, SHA-256 `f97e4369b6aac7708ba786bcc0b6373cf05b51fa1ed4f7ea935eb74b5009c40b`; log `regression.txt`, SHA-256 `d84cc771bc40bbfb4de987845ca2b47af4983ffbc74c3b13b5553cfc9e384146`. Không có bài nào bị bỏ qua.
+- **Xuất ONNX 384×640 cho ứng viên:** `training.windows eval02 g1-cand-wide --candidate cp09-5e059256317d --wide` PASS; ONNX 12.679.048 byte, SHA-256 `e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9`, cùng 5.040 anchor lớp person, sai lệch tuyệt đối tối đa so với PT 0,001160. [windows.json](g1-cand-wide/windows.json).
+- **Benchmark provider tương đương:** 12 lượt xen kẽ, 3 lượt mỗi tổ hợp baseline/candidate × CPU 8 luồng/DirectML 8 thread, cùng 144 ảnh validation, 5 warmup, ONNX Runtime 1.24.4, input 1×3×384×640, tiền xử lý + NMS trên CPU, tắt CPU fallback của graph DirectML. Mỗi lượt DirectML chỉ có node `DmlExecutionProvider` (5 node); mỗi lượt CPU chỉ có `CPUExecutionProvider` (1.505 node); trace hash lưu trong [windows-providers-g1.json](windows-providers-g1.json). GPU: Intel UHD Graphics, driver 32.0.101.7092; CPU Intel i7-11850H; DirectML wheel SHA-256 `96642a78…`.
+- **Accuracy ONNX vuông/ngang trên Windows validation (144 ảnh, 744 người):** baseline P/R/mAP50/mAP50–95 = 0,9011/0,8051/0,8739/0,6540; candidate = 0,9560/0,8750/0,9259/0,7462. Ở ngưỡng 0,35: baseline TP/FP/FN 529/10/215 (P 0,9814, R 0,7110); candidate 663/30/81 (P 0,9567, R 0,8911). Mọi lượt tích hợp đều đủ 12 frame, `bytetrack`, evidence khớp SHA-256: baseline 108 detection/9 track/9 POS mô phỏng/18 snapshot; candidate 139 detection/10 track/10 POS mô phỏng/20 snapshot.
+
+| Model | Provider | p50 / p95 trung vị, ms | FPS trung vị | RSS MiB trung vị |
+|---|---|---:|---:|---:|
+| Baseline ONNX 384×640 | CPU 8 luồng | 32,050 / 38,020 | 30,099 | 376,25 |
+| Baseline ONNX 384×640 | Intel UHD DirectML | 28,945 / 36,104 | 32,423 | 473,57 |
+| Candidate ONNX 384×640 | CPU 8 luồng | 34,157 / 41,350 | 28,919 | 370,58 |
+| Candidate ONNX 384×640 | Intel UHD DirectML | 27,658 / 31,795 | 35,567 | 468,70 |
+
+- Chênh lệch trung vị candidate − baseline: CPU p95 +8,76%, FPS −3,92%; DirectML p95 −11,93%, FPS +9,70%. So với CPU 8 luồng trong lượt này, DirectML giảm p95 trung vị 5,0% ở baseline và 23,1% ở candidate. Biến động giữa 3 lượt lớn và đây không phải SLA; không kết luận nhanh hơn cho production. RSS DirectML cao hơn CPU 97,3 MiB (baseline) và 98,1 MiB (candidate); không lấy mẫu lại bộ nhớ GPU chuyên dụng/shared trong lượt này (số mẫu trước ở [windows-providers.json](windows-providers.json)).
+- **Quyết định:** ứng viên `cp09-5e059256317d` **NOT_APPROVED** cho production. Lợi ích phát hiện người được xác nhận trên validation và retail test mô phỏng, nhưng dữ liệu chỉ có một lớp người, không có cảnh/hành vi cửa hàng thật; chênh lệch validation→retail và cờ `possible_overfit=true`; chưa rà soát giấy phép AGPL-3.0; đo DirectML/CPU mới ở 144 ảnh và biến động. Đánh giá trên cửa hàng thật và tỷ lệ sử dụng GPU là `NOT_VERIFIABLE`. Giữ nguyên `models/yolov8n.pt` (SHA-256 `f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36`, 6.549.796 byte); không sửa cấu hình detector mặc định, không đưa ứng viên vào production. Muốn thử nghiệm phải chọn tường minh bằng `--model`/`model_path`; rollback bằng cách bỏ tùy chọn.
+- **Việc tiếp theo:** chỉ cân nhắc pilot sau khi có dữ liệu cửa hàng được phép, quyết định giấy phép và kiểm thử trên phần cứng đích; nếu cần thêm training, ghi log `nvidia-smi`/GPU utilization trong job mới và không gửi trùng job hiện tại.
+
 ## Trạng thái kiểm chứng
 
 | Nội dung | Kết quả ngày 27/12/2026 |
@@ -109,17 +127,18 @@ Cải thiện trên validation GPU: P +0,0592, R +0,0618, mAP50 +0,0502, mAP50�
 | Khôi phục CP09-D | `main`, `origin/main` và `git ls-remote` trùng `c8794b73e86b9d77522bacb04452849590dc9f1a`. Đã xác minh các tổ tiên CP08, CP09-A/B/C. Hai README CP09 chưa được Git theo dõi ở D. Cả hai tệp cấu hình đã được theo dõi |
 | Xác thực Kaggle | PASS. API xác nhận token hoạt động và danh tính trùng khớp |
 | Quyền tài khoản | PASS. Đọc được notebook cá nhân và tạo được một job riêng tư |
-| Quota GPU | PASS trước khi gửi. 108.000 giây, đã dùng 0, đặt trước 0 |
-| GPU Kaggle | Đã yêu cầu T4. Model GPU thực tế, VRAM, PyTorch và CUDA cần bằng chứng từ worker |
-| Runtime | `QUEUED` lúc 16:14 UTC, sau hơn 20 phút. Chưa có máy, quota đã dùng 0 giây, đặt trước 0 giây |
-| Training | Job `cp09-5e059256317d` phiên bản 1, giới hạn 7.200 giây. Chưa có log epoch hoặc checkpoint |
-| Kaggle GPU inference | `NOT_VERIFIABLE` cho cả hai model. Chưa có so sánh CPU trước và sau fine-tune |
-| Windows GPU | PASS với graph ONNX baseline 384×640 trên Intel UHD qua DirectML và [pipeline thử nghiệm](windows-pipeline-g.json). PyTorch Windows dùng CPU |
-| Windows CPU | Đã đo baseline và hai bản xuất ONNX. Cả ba chạy qua pipeline, xem bên dưới |
+| Quota GPU | PASS trước khi gửi (108.000 giây, đã dùng 0, đặt trước 0). Sau job CP09-G.1: đã dùng 601 giây, đặt trước 0, còn 107.399 giây |
+| GPU Kaggle | PASS. Worker xác nhận Tesla T4, CUDA 13.0, `torch 2.11.0+cu130`, tổng 14.912 MiB / trống 14.807 MiB, ma trận `cuda:0` đúng. GPU utilization `NOT_VERIFIABLE` |
+| Runtime | `COMPLETE`, `failure_message` trống. Quota dùng 601 giây; chờ ước tính ~2 giờ 18 phút, mốc `QUEUED→RUNNING` chính xác `NOT_VERIFIABLE` |
+| Training | Job `cp09-5e059256317d` phiên bản 1, giới hạn 7.200 giây: 19/20 epoch, early stop, best epoch 14, `best.pt` SHA-256 `e084631d…`; `possible_overfit=true` theo luật đường cong |
+| Kaggle GPU inference | PASS trên validation T4: candidate P/R/mAP50/mAP50–95 = 0,9608/0,8696/0,9256/0,7459 so với baseline 0,9015/0,8078/0,8754/0,6538. Windows retail test: 0,9487/0,8473/0,9202/0,7155 so với 0,9150/0,8168/0,8926/0,6698 |
+| Windows GPU | PASS với graph ONNX baseline và candidate 384×640 trên Intel UHD qua DirectML (trace chỉ node DML) và [pipeline thử nghiệm](windows-pipeline-g.json); xem [benchmark G.1](windows-providers-g1.json). PyTorch Windows dùng CPU |
+| Windows CPU | Đã đo baseline và candidate (PT/ONNX) trên validation + retail, cùng pipeline và evidence SHA-256; ứng viên `NOT_APPROVED` cho production |
 | Regression trước CP09-E | 163/163 PASS trong 208,75 giây. 136 test trước CP09, 27 test CP09. Đã đối chiếu log và JUnit `.cache/cp09/check-5f0bf7ee2e59462ab84f2d7fed0ff8e7/regression.*`. Không có lỗi hay bỏ qua |
 | Regression CP09-H/I | [180/180 PASS](../test-results.md) trong 208,85 giây, 0 lỗi, 0 bỏ qua. 136 test nền và 44 test CP09. Giữ nguyên trọng số và logic ứng dụng |
 | Regression CP09-G | [188/188 PASS](../test-results.md) trong 198,92 giây ở `ea964ce`. Không có lỗi hoặc bỏ qua |
-| Git | Khôi phục hai README tại `0ad9a3b`, xác thực `73b7157`, audit `488df3e`, đánh giá baseline `1c0d436`. Xác thực CP09-G `cdd229e`, pipeline DirectML `9a38898`. Mỗi lần push đã đối chiếu SHA trên GitHub. [Lịch sử](../progress.md) |
+| Regression CP09-G.1 | [188/188 PASS](../test-results.md) trong 213,92 giây ở `dbc947b`; 0 lỗi, 0 bỏ qua. Bộ CP09 52/52 PASS ở từng giai đoạn A–D |
+| Git | Khôi phục hai README tại `0ad9a3b`, xác thực `73b7157`, audit `488df3e`, đánh giá baseline `1c0d436`, xác thực CP09-G `cdd229e`, pipeline DirectML `9a38898`, theo dõi `ea964ce`. CP09-G.1: A `df921f4`, B `b76d0b4`, C `c5905c4`, D `dbc947b`; mỗi lần push đã đối chiếu SHA trên GitHub. [Lịch sử](../progress.md) |
 
 ### CP09-G · Xác minh job và tích hợp Windows
 

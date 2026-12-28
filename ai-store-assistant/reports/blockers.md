@@ -18,7 +18,7 @@ Cập nhật: 2026-12-27 (UTC).
 
 ## Đang mở (OPEN)
 
-- **CP09-G.1 · Đánh giá ứng viên Windows**. Ứng viên `cp09-5e059256317d` đã đánh giá Windows CPU trên validation và retail test: vượt baseline cả hai tập (retail mAP50–95 0,7155 so với 0,6698) nhưng giảm nhẹ so với validation (−0,0304) và cờ `possible_overfit=true`; **NOT_APPROVED**. Còn thiếu so sánh DirectML và regression 188 đầy đủ (giai đoạn E). Tỷ lệ sử dụng GPU (`GPU utilization`) không có trong log nên `NOT_VERIFIABLE`. Chưa phê duyệt thay model production.
+- **CP09-G.1 · Ứng viên `NOT_APPROVED`**. Ứng viên `cp09-5e059256317d` vượt baseline trên validation và retail test mô phỏng (retail mAP50–95 0,7155 so với 0,6698) và chạy được ONNX CPU/DirectML; regression 188/188 PASS. Chưa đủ bằng chứng để thay production: dữ liệu mô phỏng một lớp người, giảm nhẹ validation→retail (−0,0304 mAP50–95), cờ `possible_overfit=true`, chưa có dữ liệu cửa hàng thật, chưa rà soát giấy phép AGPL-3.0, đo DirectML/CPU biến động trên 144 ảnh. GPU utilization và hiệu năng cửa hàng thật `NOT_VERIFIABLE`. Model production `models/yolov8n.pt` (SHA-256 `f59b3d83…`) không đổi.
 - **CP09-H/I**. [Pipeline mô phỏng Windows](cp09/windows-pipeline-g.json) đã chạy trên CPU và Intel UHD qua DirectML với baseline. Cần xác minh checkpoint và đánh giá ứng viên trước khi cân nhắc sử dụng. Chưa xác minh hiệu năng tại cửa hàng và điều kiện sử dụng model khi phân phối.
 - **Phạm vi dữ liệu**. 576 ảnh mô phỏng với đúng một lớp người, train không có ảnh nền. Dữ liệu không chứng minh độ chính xác cho nghiệp vụ cửa hàng. Chưa dùng dữ liệu khách hàng. Tập retail test được giữ riêng khỏi training và lựa chọn tham số.
 

@@ -1,0 +1,814 @@
+{
+  "baseline": {
+    "candidate_run": null,
+    "classes": 80,
+    "confusion": {
+      "fn": 215,
+      "fp": 10,
+      "match_iou": 0.5,
+      "person_class": 0,
+      "precision": 0.9814471243042672,
+      "recall": 0.7110215053763441,
+      "tp": 529
+    },
+    "export": "win-f9a1-wide",
+    "medians": {
+      "cpu-8": {
+        "fps": 30.099,
+        "p50_ms": 32.05,
+        "p95_ms": 38.02,
+        "sampled_peak_rss_mib": 376.25
+      },
+      "dml-8": {
+        "fps": 32.423,
+        "p50_ms": 28.945,
+        "p95_ms": 36.104,
+        "sampled_peak_rss_mib": 473.57
+      }
+    },
+    "onnx_sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+    "runs": [
+      {
+        "confusion": {
+          "fn": 215,
+          "fp": 10,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9814471243042672,
+          "recall": 0.7110215053763441,
+          "tp": 529
+        },
+        "device_group": "cpu-8",
+        "export": "win-f9a1-wide",
+        "fps": 32.167,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 108,
+          "detector": "CPUExecutionProvider",
+          "events": {
+            "visit_end": 9,
+            "visit_start": 9,
+            "zone_enter": 9,
+            "zone_exit": 9
+          },
+          "frame_ms_p50": 35.446,
+          "frame_ms_p95": 38.943,
+          "frames": 12,
+          "simulated_pos_findings": 9,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 9,
+          "verified_snapshots": 18,
+          "wall_seconds": 5.9942
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 30.886,
+        "p95_ms": 37.141,
+        "profile_sha256": "f54ac685579a773ae65e5ea72b8c61afd9d7ffd28a69bd4937806acd17d25c6d",
+        "provider": "CPUExecutionProvider",
+        "run": "g1-base-cpu8-r1",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 376.25,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.8738957996908084,
+          "mAP50-95": 0.6540162749998142,
+          "precision": 0.901103462055109,
+          "recall": 0.8051075268817204
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "CPUExecutionProvider": 1505
+        }
+      },
+      {
+        "confusion": {
+          "fn": 215,
+          "fp": 10,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9814471243042672,
+          "recall": 0.7110215053763441,
+          "tp": 529
+        },
+        "device_group": "cpu-8",
+        "export": "win-f9a1-wide",
+        "fps": 30.099,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 108,
+          "detector": "CPUExecutionProvider",
+          "events": {
+            "visit_end": 9,
+            "visit_start": 9,
+            "zone_enter": 9,
+            "zone_exit": 9
+          },
+          "frame_ms_p50": 42.407,
+          "frame_ms_p95": 57.921,
+          "frames": 12,
+          "simulated_pos_findings": 9,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 9,
+          "verified_snapshots": 18,
+          "wall_seconds": 7.9547
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 32.05,
+        "p95_ms": 38.02,
+        "profile_sha256": "97f52b8c2d0499d273acb64ee2de46426bf3d0cee0ba2e022dc1eb2d5b1cb0e9",
+        "provider": "CPUExecutionProvider",
+        "run": "g1-base-cpu8-r2",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 375.55,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.8738957996908084,
+          "mAP50-95": 0.6540162749998142,
+          "precision": 0.901103462055109,
+          "recall": 0.8051075268817204
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "CPUExecutionProvider": 1505
+        }
+      },
+      {
+        "confusion": {
+          "fn": 215,
+          "fp": 10,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9814471243042672,
+          "recall": 0.7110215053763441,
+          "tp": 529
+        },
+        "device_group": "cpu-8",
+        "export": "win-f9a1-wide",
+        "fps": 29.682,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 108,
+          "detector": "CPUExecutionProvider",
+          "events": {
+            "visit_end": 9,
+            "visit_start": 9,
+            "zone_enter": 9,
+            "zone_exit": 9
+          },
+          "frame_ms_p50": 44.09,
+          "frame_ms_p95": 47.986,
+          "frames": 12,
+          "simulated_pos_findings": 9,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 9,
+          "verified_snapshots": 18,
+          "wall_seconds": 7.8554
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 33.799,
+        "p95_ms": 39.18,
+        "profile_sha256": "cce278c8f748b8701cee1b7add95958aada3f0162bde645f0cc450a400d35fc8",
+        "provider": "CPUExecutionProvider",
+        "run": "g1-base-cpu8-r3",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 376.41,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.8738957996908084,
+          "mAP50-95": 0.6540162749998142,
+          "precision": 0.901103462055109,
+          "recall": 0.8051075268817204
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "CPUExecutionProvider": 1505
+        }
+      },
+      {
+        "confusion": {
+          "fn": 215,
+          "fp": 10,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9814471243042672,
+          "recall": 0.7110215053763441,
+          "tp": 529
+        },
+        "device_group": "dml-8",
+        "export": "win-f9a1-wide",
+        "fps": 33.368,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 108,
+          "detector": "DmlExecutionProvider",
+          "events": {
+            "visit_end": 9,
+            "visit_start": 9,
+            "zone_enter": 9,
+            "zone_exit": 9
+          },
+          "frame_ms_p50": 35.972,
+          "frame_ms_p95": 36.763,
+          "frames": 12,
+          "simulated_pos_findings": 9,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 9,
+          "verified_snapshots": 18,
+          "wall_seconds": 9.7038
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 28.833,
+        "p95_ms": 35.651,
+        "profile_sha256": "a8279753319c32720c197818fb4e0cb5fffc9814ec6fe901eaa00492e0e82d1f",
+        "provider": "DmlExecutionProvider",
+        "run": "g1-base-dml8-r1",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 473.57,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.873882291297251,
+          "mAP50-95": 0.6540830919819289,
+          "precision": 0.901105903168359,
+          "recall": 0.8051075268817204
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "DmlExecutionProvider": 5
+        }
+      },
+      {
+        "confusion": {
+          "fn": 215,
+          "fp": 10,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9814471243042672,
+          "recall": 0.7110215053763441,
+          "tp": 529
+        },
+        "device_group": "dml-8",
+        "export": "win-f9a1-wide",
+        "fps": 32.423,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 108,
+          "detector": "DmlExecutionProvider",
+          "events": {
+            "visit_end": 9,
+            "visit_start": 9,
+            "zone_enter": 9,
+            "zone_exit": 9
+          },
+          "frame_ms_p50": 38.558,
+          "frame_ms_p95": 157.982,
+          "frames": 12,
+          "simulated_pos_findings": 9,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 9,
+          "verified_snapshots": 18,
+          "wall_seconds": 9.2591
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 28.945,
+        "p95_ms": 39.873,
+        "profile_sha256": "82e9ed84da56a1efe8ed0989337bdfbe83c61c9d17b19dcc19c8421b26765818",
+        "provider": "DmlExecutionProvider",
+        "run": "g1-base-dml8-r2",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 389.56,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.873882291297251,
+          "mAP50-95": 0.6540830919819289,
+          "precision": 0.901105903168359,
+          "recall": 0.8051075268817204
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "DmlExecutionProvider": 5
+        }
+      },
+      {
+        "confusion": {
+          "fn": 215,
+          "fp": 10,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9814471243042672,
+          "recall": 0.7110215053763441,
+          "tp": 529
+        },
+        "device_group": "dml-8",
+        "export": "win-f9a1-wide",
+        "fps": 31.597,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 108,
+          "detector": "DmlExecutionProvider",
+          "events": {
+            "visit_end": 9,
+            "visit_start": 9,
+            "zone_enter": 9,
+            "zone_exit": 9
+          },
+          "frame_ms_p50": 35.421,
+          "frame_ms_p95": 38.434,
+          "frames": 12,
+          "simulated_pos_findings": 9,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 9,
+          "verified_snapshots": 18,
+          "wall_seconds": 8.7578
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 31.137,
+        "p95_ms": 36.104,
+        "profile_sha256": "8b97461974687828c8553350d59651de8bc483c0e99391bb29cfe7ddd1e72178",
+        "provider": "DmlExecutionProvider",
+        "run": "g1-base-dml8-r3",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 474.1,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "a3fa24fcb66917c44b1f76f21ce5a239f1926be3ed532944792d3a4173dbd22f",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.873882291297251,
+          "mAP50-95": 0.6540830919819289,
+          "precision": 0.901105903168359,
+          "recall": 0.8051075268817204
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "DmlExecutionProvider": 5
+        }
+      }
+    ],
+    "validation": {
+      "mAP50": 0.8738957996908084,
+      "mAP50-95": 0.6540162749998142,
+      "precision": 0.901103462055109,
+      "recall": 0.8051075268817204
+    }
+  },
+  "candidate": {
+    "candidate_run": "cp09-5e059256317d",
+    "classes": 1,
+    "confusion": {
+      "fn": 81,
+      "fp": 30,
+      "match_iou": 0.5,
+      "person_class": 0,
+      "precision": 0.9567099567099567,
+      "recall": 0.8911290322580645,
+      "tp": 663
+    },
+    "export": "g1-cand-wide",
+    "medians": {
+      "cpu-8": {
+        "fps": 28.919,
+        "p50_ms": 34.157,
+        "p95_ms": 41.35,
+        "sampled_peak_rss_mib": 370.58
+      },
+      "dml-8": {
+        "fps": 35.567,
+        "p50_ms": 27.658,
+        "p95_ms": 31.795,
+        "sampled_peak_rss_mib": 468.7
+      }
+    },
+    "onnx_sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+    "runs": [
+      {
+        "confusion": {
+          "fn": 81,
+          "fp": 30,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9567099567099567,
+          "recall": 0.8911290322580645,
+          "tp": 663
+        },
+        "device_group": "cpu-8",
+        "export": "g1-cand-wide",
+        "fps": 33.103,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 139,
+          "detector": "CPUExecutionProvider",
+          "events": {
+            "visit_end": 10,
+            "visit_start": 10,
+            "zone_enter": 10,
+            "zone_exit": 10
+          },
+          "frame_ms_p50": 47.819,
+          "frame_ms_p95": 55.27,
+          "frames": 12,
+          "simulated_pos_findings": 10,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 10,
+          "verified_snapshots": 20,
+          "wall_seconds": 9.1888
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 29.889,
+        "p95_ms": 35.574,
+        "profile_sha256": "f31edc8700081401aa63a39f7341462a60f6acbcb64b87b304cdb74c0e350a82",
+        "provider": "CPUExecutionProvider",
+        "run": "g1-cand-cpu8-r1",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 370.58,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.9258773294876647,
+          "mAP50-95": 0.7461558661980667,
+          "precision": 0.9559810796425806,
+          "recall": 0.875
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "CPUExecutionProvider": 1505
+        }
+      },
+      {
+        "confusion": {
+          "fn": 81,
+          "fp": 30,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9567099567099567,
+          "recall": 0.8911290322580645,
+          "tp": 663
+        },
+        "device_group": "cpu-8",
+        "export": "g1-cand-wide",
+        "fps": 28.919,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 139,
+          "detector": "CPUExecutionProvider",
+          "events": {
+            "visit_end": 10,
+            "visit_start": 10,
+            "zone_enter": 10,
+            "zone_exit": 10
+          },
+          "frame_ms_p50": 40.944,
+          "frame_ms_p95": 47.907,
+          "frames": 12,
+          "simulated_pos_findings": 10,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 10,
+          "verified_snapshots": 20,
+          "wall_seconds": 9.7724
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 34.157,
+        "p95_ms": 41.35,
+        "profile_sha256": "f3054b6beb0f2e1482d3baa072d7078d275252fe83fa98c97ed43a6e1488daff",
+        "provider": "CPUExecutionProvider",
+        "run": "g1-cand-cpu8-r2",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 371.08,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.9258773294876647,
+          "mAP50-95": 0.7461558661980667,
+          "precision": 0.9559810796425806,
+          "recall": 0.875
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "CPUExecutionProvider": 1505
+        }
+      },
+      {
+        "confusion": {
+          "fn": 81,
+          "fp": 30,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9567099567099567,
+          "recall": 0.8911290322580645,
+          "tp": 663
+        },
+        "device_group": "cpu-8",
+        "export": "g1-cand-wide",
+        "fps": 27.627,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 139,
+          "detector": "CPUExecutionProvider",
+          "events": {
+            "visit_end": 10,
+            "visit_start": 10,
+            "zone_enter": 10,
+            "zone_exit": 10
+          },
+          "frame_ms_p50": 43.81,
+          "frame_ms_p95": 47.186,
+          "frames": 12,
+          "simulated_pos_findings": 10,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 10,
+          "verified_snapshots": 20,
+          "wall_seconds": 7.8982
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 34.654,
+        "p95_ms": 48.573,
+        "profile_sha256": "b3f98fa1bc7636c0d504746b9951fcaa364eec5810291e5c104f6d4044490e72",
+        "provider": "CPUExecutionProvider",
+        "run": "g1-cand-cpu8-r3",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 370.5,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.9258773294876647,
+          "mAP50-95": 0.7461558661980667,
+          "precision": 0.9559810796425806,
+          "recall": 0.875
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "CPUExecutionProvider": 1505
+        }
+      },
+      {
+        "confusion": {
+          "fn": 81,
+          "fp": 30,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9567099567099567,
+          "recall": 0.8911290322580645,
+          "tp": 663
+        },
+        "device_group": "dml-8",
+        "export": "g1-cand-wide",
+        "fps": 37.861,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 139,
+          "detector": "DmlExecutionProvider",
+          "events": {
+            "visit_end": 10,
+            "visit_start": 10,
+            "zone_enter": 10,
+            "zone_exit": 10
+          },
+          "frame_ms_p50": 32.42,
+          "frame_ms_p95": 34.668,
+          "frames": 12,
+          "simulated_pos_findings": 10,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 10,
+          "verified_snapshots": 20,
+          "wall_seconds": 11.0048
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 26.228,
+        "p95_ms": 27.712,
+        "profile_sha256": "8d9ea203465d549756a7c8a3afde78973777aaa4b5832e8f3d85f866cbc91ec8",
+        "provider": "DmlExecutionProvider",
+        "run": "g1-cand-dml8-r1",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 479.49,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.9258880295202734,
+          "mAP50-95": 0.7461682392589514,
+          "precision": 0.9559766043769236,
+          "recall": 0.875
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "DmlExecutionProvider": 5
+        }
+      },
+      {
+        "confusion": {
+          "fn": 81,
+          "fp": 30,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9567099567099567,
+          "recall": 0.8911290322580645,
+          "tp": 663
+        },
+        "device_group": "dml-8",
+        "export": "g1-cand-wide",
+        "fps": 33.982,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 139,
+          "detector": "DmlExecutionProvider",
+          "events": {
+            "visit_end": 10,
+            "visit_start": 10,
+            "zone_enter": 10,
+            "zone_exit": 10
+          },
+          "frame_ms_p50": 49.441,
+          "frame_ms_p95": 213.25,
+          "frames": 12,
+          "simulated_pos_findings": 10,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 10,
+          "verified_snapshots": 20,
+          "wall_seconds": 14.1607
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 28.286,
+        "p95_ms": 36.209,
+        "profile_sha256": "fa7ad4309424c38fb18eca8fb26d49f86d3bf142599f8bea2e475188cfa0831d",
+        "provider": "DmlExecutionProvider",
+        "run": "g1-cand-dml8-r2",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 468.7,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.9258880295202734,
+          "mAP50-95": 0.7461682392589514,
+          "precision": 0.9559766043769236,
+          "recall": 0.875
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "DmlExecutionProvider": 5
+        }
+      },
+      {
+        "confusion": {
+          "fn": 81,
+          "fp": 30,
+          "match_iou": 0.5,
+          "person_class": 0,
+          "precision": 0.9567099567099567,
+          "recall": 0.8911290322580645,
+          "tp": 663
+        },
+        "device_group": "dml-8",
+        "export": "g1-cand-wide",
+        "fps": 35.567,
+        "frames": 144,
+        "input": [
+          1,
+          3,
+          384,
+          640
+        ],
+        "integration": {
+          "detections": 139,
+          "detector": "DmlExecutionProvider",
+          "events": {
+            "visit_end": 10,
+            "visit_start": 10,
+            "zone_enter": 10,
+            "zone_exit": 10
+          },
+          "frame_ms_p50": 33.577,
+          "frame_ms_p95": 38.455,
+          "frames": 12,
+          "simulated_pos_findings": 10,
+          "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+          "tracker": "bytetrack",
+          "tracks": 10,
+          "verified_snapshots": 20,
+          "wall_seconds": 8.7304
+        },
+        "intra_op_threads": 8,
+        "p50_ms": 27.658,
+        "p95_ms": 31.795,
+        "profile_sha256": "e35cc4644c8edbe6afd16b7bc487461e4d2cc9c3f9dc49aed3a9a03aacc8c66c",
+        "provider": "DmlExecutionProvider",
+        "run": "g1-cand-dml8-r3",
+        "runtime": "1.24.4",
+        "sampled_peak_rss_mib": 468.34,
+        "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+        "sha256": "e8a4455d66ab2e3bfd322514be8e9ad6139a6f05a695b001dbcdbb421b8ff7c9",
+        "synthetic": true,
+        "validation": {
+          "mAP50": 0.9258880295202734,
+          "mAP50-95": 0.7461682392589514,
+          "precision": 0.9559766043769236,
+          "recall": 0.875
+        },
+        "warmup": 5,
+        "warmup_node_counts": {
+          "DmlExecutionProvider": 5
+        }
+      }
+    ],
+    "validation": {
+      "mAP50": 0.9258773294876647,
+      "mAP50-95": 0.7461558661980667,
+      "precision": 0.9559810796425806,
+      "recall": 0.875
+    }
+  },
+  "cpu": "Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "device_id": 0,
+  "directml_wheel_sha256": "96642a787e5a6f33bf043521c0f06eb1eb663f6b830e5862a2026d03f9c90543",
+  "driver": "32.0.101.7092",
+  "gpu": "Intel(R) UHD Graphics",
+  "protocol": "ONNX Runtime 1.24.4 (DirectML/CPU), opset 17, static 384x640, batch 1, 5 warmups, 144 validation images, three interleaved repeats per provider; preprocessing and NMS on CPU; DirectML CPU fallback disabled and trace verified"
+}

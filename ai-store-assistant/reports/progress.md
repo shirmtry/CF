@@ -40,7 +40,8 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 | CP09-G.1-A | Khôi phục job `COMPLETE`, xác minh nguồn/quota/artifacts; 52/52 test CP09 PASS | `df921f4` | PUSHED | VERIFIED |
 | CP09-G.1-B | Xác minh GPU T4, CUDA 13.0, VRAM 14.912 MiB và smoke test `cuda:0` PASS | `b76d0b4` | PUSHED | VERIFIED |
 | CP09-G.1-C | Training 19/20 epoch, early stop, `best.pt` epoch 14; lưu provenance JSON có SHA-256 | `c5905c4` | PUSHED | VERIFIED |
-| CP09-G.1-D | Đánh giá Windows validation + retail: candidate vượt baseline nhưng giảm nhẹ trên retail; `NOT_APPROVED` | `—` | PUSHED | VERIFIED |
+| CP09-G.1-D | Đánh giá Windows validation + retail: candidate vượt baseline nhưng giảm nhẹ trên retail; `NOT_APPROVED` | `dbc947b` | PUSHED | VERIFIED |
+| CP09-G.1-E | DirectML/CPU 12 lượt, regression 188/188 PASS; candidate `NOT_APPROVED`, production giữ nguyên | `HEAD` | PUSHED | VERIFIED |
 
 ## CP09-G.1 · Khôi phục job Kaggle và đánh giá ứng viên (27/12/2026 UTC)
 
@@ -49,6 +50,10 @@ Cập nhật: 2026-12-27 (UTC). Remote: `https://github.com/shirmtry/CF.git` (pu
 - Quota 108.000 s; đã dùng 601 s; đặt trước 0 s; còn 107.399 s. Biên nhận: intent `15:53:44Z`, accepted `15:53:46Z`. Output trên Kaggle ghi `18:22 UTC`; trừ 601 s phiên GPU ước tính queue khoảng 2 giờ 18 phút (trần 2 giờ 28 phút). Mốc `QUEUED→RUNNING` chính xác `NOT_VERIFIABLE` qua API.
 - `collect` xác minh `best.pt` SHA-256 `e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6`; artifacts nằm ở `models/cp09/cp09-5e059256317d/` (ngoài Git). Không submit job mới, không hủy job, không đổi model production.
 - Bộ test CP09 đạt 52/52 PASS trong 18,05 giây tại `.cache/cp09/check-g1-a-f5402e85/`. Xem [báo cáo CP09](cp09/README.md) và [kiểm thử](test-results.md).
+- **Giai đoạn B — PASS.** GPU `cuda:0` Tesla T4, CUDA 13.0, `torch 2.11.0+cu130`, 14.912 MiB VRAM (14.807 MiB trống), smoke test ma trận đúng `[[7,10],[15,22]]`, không CPU fallback. GPU utilization `NOT_VERIFIABLE`. Bộ CP09 52/52 PASS.
+- **Giai đoạn C — PASS.** Training 19/20 epoch, early stop, best epoch 14, `best.pt` `e084631d…`, `last.pt` `c435d05c…`; `possible_overfit=true` theo luật đường cong; validation GPU candidate mAP50–95 0,7459 so với baseline 0,6538; provenance ở [cp09-5e059256317d.json](cp09/cp09-5e059256317d.json). Bộ CP09 52/52 PASS.
+- **Giai đoạn D — PASS (candidate `NOT_APPROVED`).** Windows CPU validation/retail: candidate vượt baseline nhưng thấp hơn validation (−0,0304 mAP50–95); evidence/tích hợp 12 frame đạt cả bốn lượt; bộ CP09 52/52 PASS. Xem [g1-baseline](cp09/g1-baseline/windows.json) và [g1-candidate](cp09/g1-candidate/windows.json).
+- **Giai đoạn E — PASS, candidate `NOT_APPROVED`.** 12 lượt provider xen kẽ (CPU 8 luồng / Intel UHD DirectML) xác minh trace; candidate DirectML p95 trung vị 31,795 ms / 35,567 FPS, CPU 41,350 ms / 28,919 FPS; baseline DirectML 36,104 ms / 32,423 FPS, CPU 38,020 ms / 30,099 FPS. Regression **188/188 PASS** trong 213,92 giây. Model production `f59b3d83…` không đổi. [benchmark provider](cp09/windows-providers-g1.json).
 
 ## Tiếp tục CP09-G ngày 27/12/2026
 
