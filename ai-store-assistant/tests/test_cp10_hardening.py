@@ -165,9 +165,12 @@ def test_database_migrates_legacy_schema_without_data_loss(tmp_path):
         columns = {row[1] for row in check.execute("PRAGMA table_info(pipeline_jobs)")}
         version = check.execute("SELECT value FROM schema_meta WHERE key='schema_version'").fetchone()[0]
     assert {"options_json", "started_at", "finished_at", "run_id", "result_json", "error"} <= columns
-    assert version == "3"
+    assert version == "4"
     job = database.get_job("job_legacy")
     assert job is not None and job["job_id"] == "job_legacy"
+    with sqlite3.connect(db_path) as check:
+        finding_columns = {row[1] for row in check.execute("PRAGMA table_info(audit_findings)")}
+    assert {"review_status", "reviewed_at", "reviewed_by", "review_note"} <= finding_columns
     # New tables from the current schema are created by the migration too.
     assert database.integrity_check() is True
 

@@ -22,7 +22,7 @@ from store_assistant.cameras import camera_items, probe_camera, redact_uri, vali
 from store_assistant.config import Settings, is_within_workspace
 from store_assistant.demo import run_demo
 from store_assistant.detection.yolo import UltralyticsYoloDetector
-from store_assistant.domain import Zone, iso, new_id, parse_datetime, utcnow
+from store_assistant.domain import REVIEW_STATUSES, Zone, iso, new_id, parse_datetime, utcnow
 from store_assistant.evidence.manager import EvidenceError, EvidenceManager
 from store_assistant.logging_setup import get_logger, sanitize_text
 from store_assistant.pipeline.jobs import JobQueueFullError, PipelineJobManager
@@ -506,6 +506,47 @@ def list_findings(
         limit=limit,
     )
     return {"findings": findings, "count": len(findings)}
+
+
+@api_router.get("/findings/{finding_id}", dependencies=[Depends(require_api_key)])
+def get_finding(request: Request, finding_id: str) -> dict[str, Any]:
+    _, db = _state(request)
+    finding = db.get_finding(finding_id)
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return {"finding": finding, "reviews": db.list_finding_reviews(finding_id)}
+
+
+@api_router.post("/findings/{finding_id}/review", dependencies=[Depends(require_api_key)])
+def review_finding(request: Request, finding_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    _, db = _state(request)
+    status = str(payload.get("status") or "").strip()
+    if status not in REVIEW_STATUSES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"status must be one of: {', '.join(REVIEW_STATUSES)}",
+        )
+    reviewer = payload.get("reviewer", "")
+    note = payload.get("note", "")
+    if not isinstance(reviewer, str) or not isinstance(note, str):
+        raise HTTPException(status_code=422, detail="reviewer and note must be strings")
+    reviewer = reviewer.strip()
+    note = note.strip()
+    if len(reviewer) > 128 or len(note) > 1000:
+        raise HTTPException(status_code=422, detail="reviewer or note is too long")
+    if db.get_finding(finding_id) is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    updated = db.review_finding(finding_id, status, reviewer=reviewer, note=note)
+    return {"finding": updated, "reviews": db.list_finding_reviews(finding_id)}
+
+
+@api_router.get("/findings/{finding_id}/reviews", dependencies=[Depends(require_api_key)])
+def list_finding_reviews(request: Request, finding_id: str) -> dict[str, Any]:
+    _, db = _state(request)
+    if db.get_finding(finding_id) is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    reviews = db.list_finding_reviews(finding_id)
+    return {"finding_id": finding_id, "reviews": reviews, "count": len(reviews)}
 
 
 # ---------------------------------------------------------------------- evidence

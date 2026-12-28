@@ -71,7 +71,8 @@ Returned status: `LIVE` (opened + one frame decoded, includes width/height/fps/l
 ```
 
 - `--allow-live` is mandatory; without it the CLI exits 2 and never connects.
-- Frames go through `QueuedFrameSource` (bounded queue, drop-oldest) so slow CPU inference cannot grow memory unbounded; drops and queue latency percentiles are recorded in `run.metrics.ingestion`.
+- Frames go through `QueuedFrameSource` (bounded queue, drop-oldest) so slow CPU inference cannot grow memory unbounded; drops and queue latency percentiles are recorded in `run.metrics.ingestion` (including nested `source_stats` with `duplicate_frames` and `timestamp_regressions` for live sources).
+- Live timestamps are host-clock based and clamped to be non-decreasing; consecutive duplicate frames are counted (observability only, not dropped by default). One reader thread decodes each stream once; inference runs once per processed frame. Multi-camera deployments run one process/pipeline per stream; SQLite records are keyed by `store_id`/`camera_id`/`run_id`.
 - Camera lifecycle controls (environment variables):
   - `STORE_ASSISTANT_CAMERA_RECONNECT_ATTEMPTS` (default 3)
   - `STORE_ASSISTANT_CAMERA_RECONNECT_BASE_DELAY` / `_MAX_DELAY` (0.25 / 2.0 s)
@@ -106,6 +107,8 @@ See `docs/API.md` section "POS webhook" for the full contract. Summary:
   - `VERIFIABLE` — checkout zone, camera tracks/events and POS data exist for the store; misses produce `checkout_without_transaction` / `transaction_without_customer` findings.
   - `NOT_VERIFIABLE` — no POS data has been received for the store, or no checkout zone/tracks exist. Findings are annotated with `metadata.verifiability = "NOT_VERIFIABLE"` and remain **observational only**.
 - Findings are operational signals for human review. They never establish fraud or criminal conduct.
+- Late or out-of-order deliveries are accepted; reconciliation uses transaction timestamps, not arrival order, so run `POST /api/pos/audit` again after late POS data arrives. Duplicate deliveries are safe (content-hash upsert).
+- Human review workflow: findings default to `review_status = "pending_review"`. Use `POST /api/findings/{finding_id}/review` with `status` in `pending_review|reviewed|dismissed|escalated`, optional `reviewer`/`note`; each action is appended to `finding_reviews` for an audit trail (`GET /api/findings/{finding_id}/reviews`). Keep unverifiable cases marked `NOT_VERIFIABLE`.
 
 ## 3. Telegram
 

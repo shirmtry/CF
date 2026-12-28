@@ -174,7 +174,19 @@ Returns POS transactions with items.
 
 - Errors: invalid JSON / missing store_id / invalid transactions shape → `422` (when every transaction is invalid, `errors[]` details are returned); partial invalid transactions → `200` with `errors[]` and only valid transactions imported; SQLite busy → `503` with `Retry-After: 2` (safe to retry with the same `Idempotency-Key`).
 
+- Idempotency receipts are stored in SQLite and pruned after `STORE_ASSISTANT_POS_WEBHOOK_RECEIPT_RETENTION_DAYS` (default 30; `0` disables pruning).
+
 ### `GET /api/findings?store_id=&run_id=&severity=&min_severity=&rule=&limit=200`
+
+Finding records include neutral human-review fields: `review_status` (`pending_review` default, `reviewed`, `dismissed`, `escalated`), `reviewed_at`, `reviewed_by`, `review_note`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/findings/{finding_id}` | Finding with review history |
+| POST | `/api/findings/{finding_id}/review` | Body `{"status": "...", "reviewer": "<=128 chars", "note": "<=1000 chars"}`; appends audit-trail row; `422` invalid, `404` missing |
+| GET | `/api/findings/{finding_id}/reviews` | Review history, newest first |
+
+Review states are workflow markers only; they do not assert theft, fraud, or misconduct. Keep `NOT_VERIFIABLE` findings annotated and require human review.
 
 ## Evidence
 

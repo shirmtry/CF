@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import queue
 import threading
 import time
@@ -32,6 +33,8 @@ class IngestionStats:
     open_failures: int = 0
     frames_read: int = 0
     decode_failures: int = 0
+    duplicate_frames: int = 0
+    timestamp_regressions: int = 0
     reconnect_attempts: int = 0
     reconnect_successes: int = 0
     reconnect_failures: int = 0
@@ -44,6 +47,8 @@ class IngestionStats:
             "open_failures": self.open_failures,
             "frames_read": self.frames_read,
             "decode_failures": self.decode_failures,
+            "duplicate_frames": self.duplicate_frames,
+            "timestamp_regressions": self.timestamp_regressions,
             "reconnect_attempts": self.reconnect_attempts,
             "reconnect_successes": self.reconnect_successes,
             "reconnect_failures": self.reconnect_failures,
@@ -135,6 +140,8 @@ class OpenCVFrameSource(FrameSource):
         self._fps = float(fps_override or 25.0)
         self._frame_index = 0
         self._opened_at: datetime | None = None
+        self._last_frame_fingerprint: bytes | None = None
+        self._last_timestamp: datetime | None = None
         self.stats = IngestionStats()
 
     def stats_dict(self) -> dict[str, Any]:
@@ -210,6 +217,8 @@ class OpenCVFrameSource(FrameSource):
                     self._sleep(delay)
         self._opened_at = utcnow()
         self._frame_index = 0
+        self._last_frame_fingerprint = None
+        self._last_timestamp = None
         self.stats.closed = False
 
     def _reconnect(self) -> bool:
@@ -268,7 +277,19 @@ class OpenCVFrameSource(FrameSource):
         frame_index = self._frame_index
         self._frame_index += 1
         if self._is_live:
+            # Observe consecutive duplicate frames (sample fingerprint, low cost)
+            # and keep timestamps non-decreasing if the host clock steps back.
+            fingerprint = hashlib.blake2b(
+                np.ascontiguousarray(frame[::8, ::8]).tobytes(), digest_size=8
+            ).digest()
+            if self._last_frame_fingerprint is not None and fingerprint == self._last_frame_fingerprint:
+                self.stats.duplicate_frames += 1
+            self._last_frame_fingerprint = fingerprint
             timestamp = utcnow()
+            if self._last_timestamp is not None and timestamp < self._last_timestamp:
+                self.stats.timestamp_regressions += 1
+                timestamp = self._last_timestamp
+            self._last_timestamp = timestamp
             source_timestamp = None
         else:
             base = self._start_time or self._opened_at or utcnow()
@@ -448,6 +469,12 @@ class QueuedFrameSource(FrameSource):
                 data["reader_error"] = sanitize_text(
                     f"{type(self._error).__name__}: {self._error}"
                 )
+            inner_stats = getattr(self.inner, "stats_dict", None)
+            if callable(inner_stats):
+                try:
+                    data["source_stats"] = inner_stats()
+                except Exception:
+                    data["source_stats"] = None
             latencies = sorted(self._latencies_ms)
             if latencies:
                 def pct(p: float) -> float:

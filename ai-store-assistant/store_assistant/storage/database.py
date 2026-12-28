@@ -176,7 +176,21 @@ CREATE TABLE IF NOT EXISTS audit_findings (
     track_id INTEGER,
     evidence_id TEXT,
     detected_at TEXT NOT NULL,
-    metadata_json TEXT NOT NULL DEFAULT '{}'
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    review_status TEXT NOT NULL DEFAULT 'pending_review',
+    reviewed_at TEXT,
+    reviewed_by TEXT,
+    review_note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS finding_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reviewer TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (finding_id) REFERENCES audit_findings(finding_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS alerts (
@@ -201,6 +215,7 @@ CREATE INDEX IF NOT EXISTS idx_tracks_run ON visitor_tracks(run_id);
 CREATE INDEX IF NOT EXISTS idx_tracks_store ON visitor_tracks(store_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_evidence_store_time ON evidence(store_id, timestamp);
 CREATE INDEX IF NOT EXISTS idx_findings_store ON audit_findings(store_id, detected_at);
+CREATE INDEX IF NOT EXISTS idx_finding_reviews_finding ON finding_reviews(finding_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_alerts_status ON alerts(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_pos_store_time ON pos_transactions(store_id, timestamp);
 
@@ -232,7 +247,7 @@ CREATE TABLE IF NOT EXISTS pos_webhook_receipts (
 CREATE INDEX IF NOT EXISTS idx_pos_webhook_received ON pos_webhook_receipts(received_at);
 """
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # Additive migrations for databases created by earlier checkpoints. Each entry
 # is (table, column, SQL column definition) and is applied idempotently.
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
@@ -241,6 +256,10 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("visitor_tracks", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("events", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("evidence", "metadata_json", "TEXT NOT NULL DEFAULT '{}'"),
+    ("audit_findings", "review_status", "TEXT NOT NULL DEFAULT 'pending_review'"),
+    ("audit_findings", "reviewed_at", "TEXT"),
+    ("audit_findings", "reviewed_by", "TEXT"),
+    ("audit_findings", "review_note", "TEXT"),
     ("pipeline_jobs", "options_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("pipeline_jobs", "started_at", "TEXT"),
     ("pipeline_jobs", "finished_at", "TEXT"),
@@ -976,6 +995,64 @@ class Database:
                 continue
             out.append(item)
         return out
+
+    @staticmethod
+    def _finding_dict(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
+        return item
+
+    def get_finding(self, finding_id: str) -> dict[str, Any] | None:
+        with self.connection() as conn:
+            row = conn.execute(
+                "SELECT * FROM audit_findings WHERE finding_id=?", (finding_id,)
+            ).fetchone()
+        return self._finding_dict(row) if row is not None else None
+
+    def review_finding(
+        self,
+        finding_id: str,
+        status: str,
+        *,
+        reviewer: str = "",
+        note: str = "",
+        now: datetime | None = None,
+    ) -> dict[str, Any] | None:
+        """Record a neutral human-review state and append an audit-trail row."""
+        from store_assistant.domain import REVIEW_STATUSES
+
+        if status not in REVIEW_STATUSES:
+            raise ValueError(f"review status must be one of {', '.join(REVIEW_STATUSES)}")
+        clean_reviewer = str(reviewer or "").strip()[:128]
+        clean_note = str(note or "").strip()[:1000]
+        timestamp = iso(now or utcnow())
+        with self.connection() as conn:
+            existing = conn.execute(
+                "SELECT finding_id FROM audit_findings WHERE finding_id=?", (finding_id,)
+            ).fetchone()
+            if existing is None:
+                return None
+            conn.execute(
+                "UPDATE audit_findings SET review_status=?, reviewed_at=?, reviewed_by=?, review_note=? "
+                "WHERE finding_id=?",
+                (status, timestamp, clean_reviewer, clean_note, finding_id),
+            )
+            conn.execute(
+                "INSERT INTO finding_reviews(finding_id, status, reviewer, note, created_at) "
+                "VALUES(?,?,?,?,?)",
+                (finding_id, status, clean_reviewer, clean_note, timestamp),
+            )
+        return self.get_finding(finding_id)
+
+    def list_finding_reviews(self, finding_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 1000))
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT finding_id, status, reviewer, note, created_at FROM finding_reviews "
+                "WHERE finding_id=? ORDER BY id DESC LIMIT ?",
+                (finding_id, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def delete_findings(
         self,

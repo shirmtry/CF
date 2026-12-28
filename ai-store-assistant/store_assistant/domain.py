@@ -16,6 +16,8 @@ PERSON_LABEL = "person"
 VALID_ZONE_TYPES = ("entrance", "checkout", "shelf", "aisle", "restricted", "storage", "other")
 VALID_SEVERITIES = ("info", "low", "medium", "high", "critical")
 SEVERITY_ORDER = {name: idx for idx, name in enumerate(VALID_SEVERITIES)}
+REVIEW_STATUSES = ("pending_review", "reviewed", "dismissed", "escalated")
+DEFAULT_REVIEW_STATUS = "pending_review"
 
 
 def utcnow() -> datetime:
