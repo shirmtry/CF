@@ -1,0 +1,198 @@
+{
+  "candidate_run": "cp09-5e059256317d",
+  "config": {
+    "batch": 8,
+    "close_mosaic": 5,
+    "conf": 0.35,
+    "epochs": 20,
+    "freeze": 10,
+    "imgsz": 640,
+    "iou": 0.45,
+    "lr0": 0.001,
+    "min_free_vram_mib": 6144,
+    "names": [
+      "person"
+    ],
+    "optimizer": "AdamW",
+    "patience": 5,
+    "reviewed_empty_frames": {
+      "0363": [
+        21744
+      ],
+      "0457": [
+        1251,
+        2251,
+        2751,
+        3750,
+        6749,
+        10248,
+        18245,
+        21244
+      ],
+      "0655": [
+        1501,
+        2501,
+        4500,
+        10498,
+        21494
+      ]
+    },
+    "sample_frames_per_camera": {
+      "test": 24,
+      "train": 96,
+      "val": 48
+    },
+    "seed": 9027,
+    "timeout_seconds": 7200,
+    "ultralytics": "8.4.262",
+    "val_conf": 0.001,
+    "val_iou": 0.7,
+    "warmup": 5,
+    "workers": 0
+  },
+  "onnx": {
+    "bytes": 12746248,
+    "classes": 1,
+    "device": "cpu",
+    "file": "best.onnx",
+    "inference": {
+      "confusion": {
+        "fn": 84,
+        "fp": 33,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9523809523809523,
+        "recall": 0.8870967741935484,
+        "tp": 660
+      },
+      "fps": 15.888,
+      "frames": 144,
+      "p50_ms": 52.343,
+      "p95_ms": 65.024,
+      "peak_torch_allocated_mib": null,
+      "person_detections": 693,
+      "sampled_peak_rss_mib": 400.93,
+      "warmup": 5
+    },
+    "integration": {
+      "detections": 136,
+      "detector": "ultralytics-yolo",
+      "events": {
+        "visit_end": 10,
+        "visit_start": 10,
+        "zone_enter": 10,
+        "zone_exit": 10
+      },
+      "frame_ms_p50": 61.607,
+      "frame_ms_p95": 84.757,
+      "frames": 12,
+      "simulated_pos_findings": 10,
+      "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+      "tracker": "bytetrack",
+      "tracks": 10,
+      "verified_snapshots": 20,
+      "wall_seconds": 9.504
+    },
+    "person_class": 0,
+    "retail_holdout": {
+      "mAP50": 0.9202429094168403,
+      "mAP50-95": 0.7154742001594395,
+      "precision": 0.9487187273943662,
+      "recall": 0.8473418636819977
+    },
+    "sha256": "ff09f06576c1213bf2d0f421657907b483b0a8348621bc65ee9c849486f13f29",
+    "synthetic": true,
+    "torch": "2.16.0+cpu",
+    "ultralytics": "8.4.262",
+    "validation": {
+      "mAP50": 0.9256485981810799,
+      "mAP50-95": 0.7458995187892781,
+      "precision": 0.960759212245831,
+      "recall": 0.8696236559139785
+    }
+  },
+  "onnx_check": {
+    "input": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "max_absolute_error": 0.00103759765625,
+    "onnx": "1.24.0",
+    "opset": 17,
+    "output": [
+      1,
+      5,
+      8400
+    ],
+    "provider": "CPUExecutionProvider",
+    "runtime": "1.32.0"
+  },
+  "platform": "win32",
+  "pt": {
+    "bytes": 6478826,
+    "classes": 1,
+    "device": "cpu",
+    "file": "best.pt",
+    "inference": {
+      "confusion": {
+        "fn": 84,
+        "fp": 33,
+        "match_iou": 0.5,
+        "person_class": 0,
+        "precision": 0.9523809523809523,
+        "recall": 0.8870967741935484,
+        "tp": 660
+      },
+      "fps": 10.216,
+      "frames": 144,
+      "p50_ms": 85.863,
+      "p95_ms": 111.217,
+      "peak_torch_allocated_mib": null,
+      "person_detections": 693,
+      "sampled_peak_rss_mib": 348.91,
+      "warmup": 5
+    },
+    "integration": {
+      "detections": 139,
+      "detector": "ultralytics-yolo",
+      "events": {
+        "visit_end": 10,
+        "visit_start": 10,
+        "zone_enter": 10,
+        "zone_exit": 10
+      },
+      "frame_ms_p50": 77.73,
+      "frame_ms_p95": 165.274,
+      "frames": 12,
+      "simulated_pos_findings": 10,
+      "source": "MTMC_Tracking_2024/val/scene_041/camera_0364/video.mp4",
+      "tracker": "bytetrack",
+      "tracks": 10,
+      "verified_snapshots": 20,
+      "wall_seconds": 9.8881
+    },
+    "person_class": 0,
+    "retail_holdout": {
+      "mAP50": 0.9202429094168403,
+      "mAP50-95": 0.7154742001594395,
+      "precision": 0.9487187295630609,
+      "recall": 0.8473419016134618
+    },
+    "sha256": "e084631d06ee62e85ad9daa481d921342fe68fd8422a07b1afc06a08664b56b6",
+    "synthetic": true,
+    "torch": "2.16.0+cpu",
+    "ultralytics": "8.4.262",
+    "validation": {
+      "mAP50": 0.9256485981810799,
+      "mAP50-95": 0.7458995187892781,
+      "precision": 0.9607590552222539,
+      "recall": 0.8696236559139785
+    }
+  },
+  "python": "3.11.9",
+  "run": "g1-candidate",
+  "samples_sha256": "a5223102e5597a3924bb095b224473a77a20b4d10bb995283659cea17d5bf6cf",
+  "wide": false
+}

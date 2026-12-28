@@ -74,6 +74,33 @@ Cải thiện trên validation GPU: P +0,0592, R +0,0618, mAP50 +0,0502, mAP50�
 
 **Đường cong và overfitting.** `results.csv` có 19 dòng hữu hạn, mAP50–95 tăng từ 0,65777 (epoch 1) lên đỉnh 0,74319 (epoch 14), sau đó giảm còn 0,73856 (epoch 19). Theo luật `assess()`: `best_map_epoch=14`, `final_map=0.73856 < 0.74319`, `final_train_loss=1.80911 < best_train_loss=1.99885`, `final_val_loss=2.1386 > best_val_loss=2.12979` → `possible_overfit=true`. Chênh lệch nhỏ (mAP50–95 −0,00463; val loss +0,00881) nhưng vẫn bị gắn cờ; `best.pt` lấy epoch 14. Chưa hoàn tất đánh giá retail/test.
 
+### Giai đoạn D · Artifact integrity và đánh giá trên Windows — PASS
+
+- Đã xác minh lại kích thước, định dạng và SHA-256 của `best.pt`, `last.pt` và toàn bộ manifest; cả hai checkpoint là zip PyTorch hợp lệ, nạp được bằng Ultralytics (`task=detect`, 1 lớp `person`). Bản sao dùng để đánh giá khớp hash: `models/cp09/g1-candidate/best.pt` = `e084631d…`, `models/cp09/g1-baseline/yolov8n.pt` = `f59b3d83…`.
+- Đánh giá độc lập trên Windows CPU bằng `training.windows eval02 … --retail` trong thư mục mới, cùng protocol PT và ONNX FP32 batch 1, 640×640, `val` 144 ảnh/744 người và retail `test` 48 ảnh/262 người. Tập retail không được gửi lên Kaggle; đánh giá một lần sau khi đã chốt `best.pt` epoch 14, không dùng test để chỉnh hyperparameter. Nguồn: [baseline](g1-baseline/windows.json) · [candidate](g1-candidate/windows.json).
+
+| Model (Windows) | Split | P | R | mAP50 | mAP50–95 |
+|---|---|---:|---:|---:|---:|
+| Baseline `yolov8n.pt` | Validation | 0,9015 | 0,8078 | 0,8754 | 0,6538 |
+| Candidate `best.pt` | Validation | 0,9608 | 0,8696 | 0,9256 | 0,7459 |
+| Baseline `yolov8n.pt` | Retail test | 0,9150 | 0,8168 | 0,8926 | 0,6698 |
+| Candidate `best.pt` | Retail test | 0,9487 | 0,8473 | 0,9202 | 0,7155 |
+
+- Chênh lệch candidate − baseline: validation +0,0592 P, +0,0618 R, +0,0502 mAP50, +0,0921 mAP50–95; retail +0,0337 P, +0,0305 R, +0,0276 mAP50, +0,0457 mAP50–95. Lợi thế giữ được trên retail test nhưng nhỏ hơn validation.
+- Chênh lệch validation→retail của candidate: P −0,0120, R −0,0223, mAP50 −0,0054, mAP50–95 −0,0304 (giảm nhẹ). Baseline tăng nhẹ trên retail (+0,0135/+0,0090/+0,0172/+0,0161). Kết hợp cờ `possible_overfit=true` ở đường cong, cần thận trọng; chưa đủ bằng chứng cho triển khai thực tế.
+- Ở ngưỡng vận hành 0,35 trên validation, candidate đạt TP/FP/FN 660/33/84 (P 0,9524, R 0,8871, 693 detection) so với baseline 534/11/210 (P 0,9798, R 0,7177, 545 detection). Candidate bắt nhiều người hơn nhưng tăng false positive.
+- PT và ONNX cho cùng metric (sai lệch số thực không đáng kể); ONNX candidate `best.onnx` 12.746.248 byte, SHA-256 `ff09f06576c1213bf2d0f421657907b483b0a8348621bc65ee9c849486f13f29`, input 1×3×640×640, output 1×5×8400, opset 17, lỗi tuyệt đối tối đa so với PT 0,001038. ONNX baseline SHA-256 `683f2962…`, output 1×84×8400, lỗi 0,001801.
+
+| Backend CPU (lượt đơn) | p50 / p95 ms | FPS | RSS MiB | Ghi chú |
+|---|---:|---:|---:|---|
+| Baseline PT | 92,754 / 111,806 | 10,605 | 263,32 | Biến động lớn giữa các lượt; không kết luận tốc độ |
+| Candidate PT | 85,863 / 111,217 | 10,216 | 348,91 | |
+| Baseline ONNX | 53,802 / 77,097 | 17,962 | 316,69 | |
+| Candidate ONNX | 52,343 / 65,024 | 15,888 | 400,93 | p50/p95 thấp hơn nhưng FPS lượt này thấp hơn |
+
+- Tích hợp `SharedPipeline` 12 frame validation camera 0364 (ByteTrack, POS mô phỏng, evidence): baseline PT/ONNX cho 108 detection, 9 track, 9 sự kiện mỗi loại vào/ra vùng, 9 POS mô phỏng, 18 snapshot khớp SHA-256; candidate PT/ONNX cho 139/136 detection, 10 track, 10 sự kiện mỗi loại, 10 POS mô phỏng, 20 snapshot khớp SHA-256. Cả bốn lượt đều `completed`, đủ 12 frame, `tracker=bytetrack`, không lỗi. Đây là dữ liệu mô phỏng, không phải giao dịch thật.
+- Kết luận giai đoạn D: artifact PASS, đánh giá PASS ở mức bằng chứng; ứng viên vượt baseline trên cả validation và retail test nhưng **NOT_APPROVED** cho production vì dữ liệu mô phỏng một lớp, chênh lệch validation/retail và cờ overfit, chưa có dữ liệu cửa hàng thật, chưa hoàn tất tích hợp DirectML/regression (giai đoạn E) và chưa rà soát giấy phép AGPL-3.0. Model production không đổi.
+
 ## Trạng thái kiểm chứng
 
 | Nội dung | Kết quả ngày 27/12/2026 |
